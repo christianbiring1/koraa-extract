@@ -146,7 +146,7 @@ async function reverseGeocode(
   }
 }
 
-export async function collectLocation(): Promise<LocationInfo> {
+export async function collectLocation(options: { requestGps?: boolean } = {}): Promise<LocationInfo> {
   const ip = await lookupIp();
 
   const ipFallback: LocationInfo = {
@@ -163,6 +163,8 @@ export async function collectLocation(): Promise<LocationInfo> {
     location_method: ip ? "ip" : "unknown",
     ip: ip?.ip ?? null,
   };
+
+  if (!options.requestGps) return ipFallback;
 
   const position = await getPosition();
   if (!position) return ipFallback;
