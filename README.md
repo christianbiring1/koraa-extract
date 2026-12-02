@@ -19,10 +19,14 @@ Pages and stores visits in a free Supabase project.
 
 GitHub Pages only hosts static files, so the site has no server of its own:
 
-1. On page load the visitor page collects device information with browser APIs.
-2. It asks the browser for GPS coordinates. If allowed, it reverse-geocodes them
-   with the free BigDataCloud client API (French place names, full hierarchy).
-   If not allowed or unavailable, it falls back to IP geolocation via ipwho.is.
+1. On page load the site shows its own consent popup with two choices:
+   **Accept and continue** (also try for precise GPS) or **Use approximate
+   location** (IP only). Nothing is recorded before a choice is made.
+2. After accepting, it asks the browser for GPS coordinates. Browsers always
+   show their own permission prompt for this and it cannot be replaced. If
+   allowed, coordinates are reverse-geocoded with the free BigDataCloud client
+   API (French place names, full hierarchy). If denied or skipped, it falls back
+   to IP geolocation via ipwho.is.
 3. The visit is inserted into a Supabase table using the public anon key.
 4. `/admin` asks for a passcode. The passcode is validated inside a Postgres
    function in Supabase; the table itself cannot be read with the anon key.
