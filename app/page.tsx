@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   collectDeviceInfo,
   collectLocation,
@@ -10,9 +10,10 @@ import {
 } from "@/lib/collect";
 import { saveVisit } from "@/lib/supabase";
 
-type Status = "collecting" | "saved" | "local" | "failed";
+type Status = "waiting" | "collecting" | "saved" | "local" | "failed";
 
 const statusLabels: Record<Status, string> = {
+  waiting: "Waiting for your choice",
   collecting: "Collecting visit details…",
   saved: "Visit recorded",
   local: "Recorded locally only",
@@ -20,40 +21,69 @@ const statusLabels: Record<Status, string> = {
 };
 
 export default function HomePage() {
-  const started = useRef(false);
-  const [status, setStatus] = useState<Status>("collecting");
+  const [status, setStatus] = useState<Status>("waiting");
+  const [consentOpen, setConsentOpen] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [location, setLocation] = useState<LocationInfo | null>(null);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-
-    (async () => {
-      const deviceInfo = collectDeviceInfo();
-      setDevice(deviceInfo);
-
-      const locationInfo = await collectLocation();
-      setLocation(locationInfo);
-
-      const result = await saveVisit({ ...locationInfo, ...deviceInfo });
-
-      if (result.ok) {
-        setStatus("saved");
-      } else if (result.demo) {
-        setStatus("local");
-      } else {
-        setStatus("failed");
-        setError(result.error ?? "Could not save this visit.");
-      }
-    })();
+    setDevice(collectDeviceInfo());
   }, []);
 
+  useEffect(() => {
+    document.body.style.overflow = consentOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [consentOpen]);
+
+  async function recordVisit(requestGps: boolean) {
+    if (saving) return;
+
+    setSaving(true);
+    setConsentOpen(false);
+    setStatus("collecting");
+
+    const deviceInfo = device ?? collectDeviceInfo();
+    if (!device) setDevice(deviceInfo);
+
+    const locationInfo = await collectLocation({ requestGps });
+    setLocation(locationInfo);
+
+    const result = await saveVisit({ ...locationInfo, ...deviceInfo });
+    setSaving(false);
+
+    if (result.ok) {
+      setStatus("saved");
+    } else if (result.demo) {
+      setStatus("local");
+    } else {
+      setStatus("failed");
+      setError(result.error ?? "Could not save this visit.");
+    }
+  }
+
   const place =
-    location?.place_path ||
-    [location?.city, location?.country].filter(Boolean).join(", ") ||
-    "Location unavailable";
+    status === "waiting"
+      ? "Not started yet"
+      : status === "collecting"
+        ? "Detecting…"
+        : location?.place_path ||
+          [location?.city, location?.country].filter(Boolean).join(", ") ||
+          "Location unavailable";
+
+  const source =
+    status === "waiting"
+      ? "Waiting for consent"
+      : status === "collecting"
+        ? "Detecting…"
+        : location?.location_method === "gps"
+          ? "GPS (exact, permission granted)"
+          : location?.location_method === "ip"
+            ? "Approximate (IP-based)"
+            : "Unavailable";
 
   return (
     <main className="page">
@@ -80,17 +110,11 @@ export default function HomePage() {
           <dl className="detail-grid">
             <div>
               <dt>Location</dt>
-              <dd>{status === "collecting" ? "Detecting…" : place}</dd>
+              <dd>{place}</dd>
             </div>
             <div>
               <dt>Location source</dt>
-              <dd>
-                {location?.location_method === "gps"
-                  ? "GPS (exact, permission granted)"
-                  : location?.location_method === "ip"
-                    ? "Approximate (IP-based)"
-                    : "Unavailable"}
-              </dd>
+              <dd>{source}</dd>
             </div>
             <div>
               <dt>Device</dt>
@@ -133,9 +157,10 @@ export default function HomePage() {
           )}
 
           <p className="privacy">
-            Precise coordinates are only collected when you allow the browser
-            location prompt. Otherwise the visit falls back to a city-level
-            location based on your IP address.
+            You are asked in a site popup before anything is recorded. Accepting
+            also asks your browser for precise GPS access — the browser's own
+            permission prompt still appears and cannot be replaced. If you
+            choose approximate location, only city-level IP data is used.
           </p>
         </section>
 
@@ -146,6 +171,49 @@ export default function HomePage() {
           </Link>
         </footer>
       </div>
+
+      {consentOpen && (
+        <div className="modal-backdrop">
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="consent-title"
+            aria-describedby="consent-description"
+          >
+            <span className="modal-icon" aria-hidden="true">
+              ◉
+            </span>
+            <h2 id="consent-title">Share your visit?</h2>
+            <p id="consent-description">
+              We record anonymous analytics for this visit: device details and
+              where the visit came from. Accept and continue to also share your
+              precise location — your browser will ask for permission once.
+            </p>
+            <button
+              className="btn modal-btn"
+              type="button"
+              onClick={() => recordVisit(true)}
+              disabled={saving}
+              autoFocus
+            >
+              Accept and continue
+            </button>
+            <button
+              className="btn btn-ghost modal-btn"
+              type="button"
+              onClick={() => recordVisit(false)}
+              disabled={saving}
+            >
+              Use approximate location
+            </button>
+            <p className="modal-note">
+              Approximate location is city-level and based on your IP address.
+              Precise coordinates are only read if you allow the browser prompt.
+            </p>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
