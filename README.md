@@ -1,103 +1,112 @@
-# Visit Tracker
+# Budget Tracker
 
-A small Next.js website that records each visitor's device details and location,
-with a passcode-protected admin dashboard. It deploys as a static site to GitHub
-Pages and stores visits in a free Supabase project.
+A private web version of the Notion **Budget Tracker** — built around the
+51 / 16 / 7 / 5 / 21 rule, with monthly salaries, 14 budget categories, daily
+expenses, and per-account privacy.
 
-## What gets recorded
+Users sign in with **just a name and password**. The first account created is
+the administrator; the admin area can create accounts, reset passwords, grant
+or remove admin access, and delete accounts.
 
-- Location hierarchy: country / province / city / locality / neighbourhood
-  (`place_path`), plus latitude, longitude and accuracy
-- Location source: **GPS** (exact, only if the visitor allows the browser
-  permission prompt) or **IP** (approximate, city level)
-- IP address
-- Device: browser, OS, mobile/tablet/desktop, screen, viewport, touch support
-- Locale: language(s), timezone, CPU cores, device memory
-- Referrer and visited page path
+## The budget rule
 
-## How it works
+Each month's net salary is split across 14 fixed categories (rates sum to 100%):
 
-GitHub Pages only hosts static files, so the site has no server of its own:
+| Bucket | % | Categories |
+| --- | --- | --- |
+| Essentials | 51% | Rent 22.3, Food 16, Transport 5.5, Utilities 3, Airtime 1.5, Health 1.5, Household 1.2 |
+| Family & Giving | 16% | Family support 11.5, Church & giving 4.5 |
+| Debt | 7% | Debt repayment 7 |
+| Wants | 5% | Eating out 3, Entertainment 2 |
+| Savings | 21% | Emergency fund 14, Goals 7 |
 
-1. On page load the site shows its own consent popup with two choices:
-   **Accept and continue** (also try for precise GPS) or **Use approximate
-   location** (IP only). Nothing is recorded before a choice is made.
-2. After accepting, it asks the browser for GPS coordinates. Browsers always
-   show their own permission prompt for this and it cannot be replaced. If
-   allowed, coordinates are reverse-geocoded with the free BigDataCloud client
-   API (French place names, full hierarchy). If denied or skipped, it falls back
-   to IP geolocation via ipwho.is.
-3. The visit is inserted into a Supabase table using the public anon key.
-4. `/admin` asks for a passcode. The passcode is validated inside a Postgres
-   function in Supabase; the table itself cannot be read with the anon key.
+Each category gets its own allocation, spent total, remaining amount, progress
+bar, and status (on track / watch / over). Expenses are linked to a category in
+a specific month. Currency is set per account (RWF, CDF, or USD) and amounts
+are never converted.
 
-**About "exact location":** browsers require the visitor to grant location
-permission. No static website can silently obtain GPS coordinates. Without
-permission you get IP-based city-level location only.
+## Features
+
+- Register and sign in with a name + password (no email required)
+- Every account has its own private months, salary, and expenses
+- Dashboard with monthly salary, spending, remaining, savings plan, and bucket
+  totals
+- 14 category progress lines with green / amber / red status
+- Add, edit, and delete expenses; filter by month
+- Create new months and edit a month's salary
+- Change your name, currency, and password in Settings
+- Admin area: create accounts, reset passwords, promote/demote admins, delete
+  accounts
+- Responsive design with a desktop sidebar and mobile navigation
+
+## Stack
+
+- Next.js 16 (App Router, server components, server actions)
+- React 19
+- Supabase Postgres (accessed **server-side only** via the service role key)
+- `bcryptjs` password hashing and random session tokens in HTTP-only cookies
+- Deployed on Vercel (standard Next.js app — no static export)
 
 ## Setup
 
-### 1. Create the database
+### 1. Supabase
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor**, paste the contents of [`supabase.sql`](./supabase.sql),
-   and replace `CHANGE-ME-TO-A-LONG-RANDOM-PASSCODE` with your own long passcode
-   **before running it**.
-3. In **Project Settings → API**, copy the project URL and the `anon` public key.
+2. Open **SQL Editor**, paste and run [`supabase.sql`](./supabase.sql).
 
-### 2. Run locally
+   This creates `users`, `sessions`, `months`, and `transactions`, enables RLS
+   with no public policies, and removes the old visit-tracker tables.
+3. Open **Project Settings → API** and copy:
+   - **Project URL**
+   - **service_role** secret key (click reveal). This key is for the server only.
+
+### 2. Local development
 
 ```bash
 cp .env.example .env.local
-# edit .env.local with your Supabase URL and anon key
+# fill in SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and http://localhost:3000/admin.
+Open http://localhost:3000. The first account you register becomes the admin.
 
-If Supabase is not configured the public page still works in demo mode: the
-collected visit is printed in the browser console but not saved.
+> Never expose the service role key in the browser and never rename it with a
+> `NEXT_PUBLIC_` prefix. It is only used in server components and server actions.
 
-### 3. Deploy to GitHub Pages
+### 3. Deploy to Vercel
 
-1. Push this folder to a GitHub repository (branch `main`).
-2. In the repo settings, add two **Actions secrets**:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-3. Go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-4. Push to `main` (or run the workflow manually). The workflow builds a static
-   export into `out/` and deploys it.
+1. Push this repository to GitHub and import it in Vercel.
+2. Add these environment variables in the Vercel project:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+3. Deploy. No base path is needed — Vercel serves the app from the domain root.
+4. The GitHub Pages workflow was removed; this is now a server-rendered app.
 
-The workflow automatically applies the correct `basePath`:
+## Admin area
 
-- `https://<user>.github.io` (repo named `<user>.github.io`) → no prefix
-- `https://<user>.github.io/<repo>` (any other repo) → `/<repo>`
+`/admin` is visible only to administrators. From there you can:
 
-Admin URL: `https://<user>.github.io/<repo>/admin/`.
+- Create an account with a temporary password
+- Reset a password (also signs that person out of active sessions)
+- Make an account an admin, or remove admin access
+- Delete an account and all of its budget data
 
-If you use a custom domain and keep the repo name, make sure the site is served
-at the domain root; the workflow still uses the repo name as base path, so set
-`NEXT_PUBLIC_BASE_PATH=""` in the workflow if you serve from a custom root
-domain.
+You cannot remove your own admin access or delete your own account, so there is
+always at least one administrator.
 
 ## Security notes
 
-- The Supabase anon key is public by design; it is safe to expose in a static
-  site. Row Level Security blocks reads: only inserts are allowed for visitors.
-- Admin reads go through `get_visits(passcode)`, a `SECURITY DEFINER` Postgres
-  function. Use a long random passcode; it lives in the database function.
-- The passcode is entered by the admin at runtime and kept only in page memory.
-- This is lightweight protection, not a full authentication system. Anyone can
-  load `/admin`, but without the passcode they cannot read visits.
-- Location data is personal data in many jurisdictions. Add a privacy notice
-  and obtain consent where required (e.g. GDPR). Precise GPS is already gated by
-  the browser permission prompt.
+- Passwords are hashed with bcrypt; session tokens are stored hashed and expire
+  after 30 days.
+- Supabase Row Level Security is enabled with no policies; browsers cannot read
+  or write any table directly. All access goes through server actions that
+  check the signed-in user and ownership of each record.
+- Registration is open to anyone who has the URL (as requested for friends and
+  family). Use a long password and share the URL privately.
 
-## Free API limits
+## Customization
 
-- `ipwho.is` — free, no key, fair-use limits (around 10k requests/month).
-- `api.bigdatacloud.net` reverse-geocode-client — free, no key, rate limited.
-
-If either API is unavailable, the visit is still recorded with whatever data was
-collected successfully.
+- Category names, rates, emoji, and suggested ranges live in
+  [`lib/budget.ts`](./lib/budget.ts).
+- Colors and layout live in [`app/globals.css`](./app/globals.css).
