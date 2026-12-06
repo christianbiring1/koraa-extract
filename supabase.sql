@@ -1,70 +1,78 @@
+-- Budget Tracker schema.
 -- Run this once in the Supabase SQL editor.
--- Change the passcode below to your own long, random value BEFORE running.
+-- It replaces the old visit-tracker tables. All app access is server-side
+-- through the service role key; browser roles are denied entirely.
 
 create extension if not exists pgcrypto;
 
-create table if not exists public.visits (
-  id uuid primary key default gen_random_uuid(),
-  created_at timestamptz not null default now(),
-  country text,
-  province text,
-  city text,
-  locality text,
-  neighbourhood text,
-  place_path text,
-  latitude double precision,
-  longitude double precision,
-  accuracy double precision,
-  location_method text,
-  ip text,
-  user_agent text,
-  browser text,
-  os text,
-  device text,
-  screen text,
-  viewport text,
-  language text,
-  languages text,
-  timezone text,
-  cpu_cores integer,
-  device_memory double precision,
-  touch boolean,
-  referrer text,
-  page text
-);
-
-create index if not exists visits_created_at_idx
-  on public.visits (created_at desc);
-
-alter table public.visits enable row level security;
-
-drop policy if exists "anon can insert visits" on public.visits;
-
-create policy "anon can insert visits"
-  on public.visits
-  for insert
-  to anon
-  with check (true);
-
-create or replace function public.get_visits(passcode text)
-returns setof public.visits
-language plpgsql
-security definer
-set search_path = public
-as $$
+-- Supabase already has these roles. The guard keeps the script portable
+-- (for example, when testing against a plain Postgres instance).
+do $$
 begin
-  if passcode is distinct from 'CHANGE-ME-TO-A-LONG-RANDOM-PASSCODE' then
-    raise exception 'Unauthorized';
+  if not exists (select 1 from pg_roles where rolname = 'anon') then
+    create role anon nologin noinherit;
   end if;
-
-  return query
-    select *
-    from public.visits
-    order by created_at desc
-    limit 500;
-end;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+    create role authenticated nologin noinherit;
+  end if;
+end
 $$;
 
-revoke all on function public.get_visits(text) from public;
-grant execute on function public.get_visits(text) to anon;
-grant insert on public.visits to anon;
+drop function if exists public.get_visits(text);
+drop table if exists public.visits cascade;
+
+create table if not exists public.users (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  name_key text not null unique,
+  password_hash text not null,
+  is_admin boolean not null default false,
+  currency text not null default 'RWF' check (currency in ('RWF', 'CDF', 'USD')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.sessions (
+  token_hash text primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists sessions_user_id_idx on public.sessions (user_id);
+create index if not exists sessions_expires_at_idx on public.sessions (expires_at);
+
+create table if not exists public.months (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  month text not null check (month ~ '^\d{4}-\d{2}$'),
+  salary numeric(14, 2) not null default 0 check (salary >= 0),
+  notes text,
+  created_at timestamptz not null default now(),
+  unique (user_id, month)
+);
+
+create table if not exists public.transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  month_id uuid not null references public.months(id) on delete cascade,
+  name text not null,
+  amount numeric(14, 2) not null check (amount > 0),
+  subcategory text not null,
+  date date not null default current_date,
+  paid_with text check (paid_with in ('Cash', 'Mobile money', 'Bank', 'Card')),
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists transactions_month_idx on public.transactions (month_id);
+create index if not exists transactions_user_date_idx on public.transactions (user_id, date desc);
+
+alter table public.users enable row level security;
+alter table public.sessions enable row level security;
+alter table public.months enable row level security;
+alter table public.transactions enable row level security;
+
+revoke all on public.users from anon, authenticated;
+revoke all on public.sessions from anon, authenticated;
+revoke all on public.months from anon, authenticated;
+revoke all on public.transactions from anon, authenticated;
