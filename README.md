@@ -32,7 +32,12 @@ are never converted.
 - Dashboard with monthly salary, spending, remaining, savings plan, and bucket
   totals
 - 14 category progress lines with green / amber / red status
-- Add, edit, and delete expenses; filter by month
+- Add expenses in a quick dialog, then edit or delete them
+- English and French interface with a top-right language switcher
+- Light, dark, and system themes from the account menu
+- Notification bell and account settings menu
+- Transaction table with search, category and payment filters, sortable
+  columns, and pagination
 - Create new months and edit a month's salary
 - Change your name, currency, and password in Settings
 - Admin area: create accounts, reset passwords, promote/demote admins, delete
@@ -55,7 +60,9 @@ are never converted.
 2. Open **SQL Editor**, paste and run [`supabase.sql`](./supabase.sql).
 
    This creates `users`, `sessions`, `months`, and `transactions`, enables RLS
-   with no public policies, and removes the old visit-tracker tables.
+   with no public policies, and removes the old visit-tracker tables. It also
+   creates the performance indexes used by the transaction table. Re-running
+   this file is safe and does not erase your budget data.
 3. Open **Project Settings → API** and copy:
    - **Project URL**
    - **service_role** secret key (click reveal). This key is for the server only.
