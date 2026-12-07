@@ -10,6 +10,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES, formatJoinDate, initials } from "@/lib/format";
 import { errorMessage, okMessage } from "@/lib/flash";
+import { getI18n } from "@/lib/preferences";
 
 type SettingsParams = {
   ok?: string;
@@ -21,20 +22,21 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<SettingsParams>;
 }) {
-  const user = await requireUser();
-  const params = await searchParams;
-  const ok = okMessage(params.ok);
-  const error = errorMessage(params.error);
+  const [{ locale, m }, user, params] = await Promise.all([
+    getI18n(),
+    requireUser(),
+    searchParams,
+  ]);
+  const ok = okMessage(params.ok, m);
+  const error = errorMessage(params.error, m);
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Settings</p>
-          <h1>Your account</h1>
-          <p className="page-sub">
-            Personal details, currency, and password.
-          </p>
+          <p className="eyebrow">{m.settings.eyebrow}</p>
+          <h1>{m.settings.title}</h1>
+          <p className="page-sub">{m.settings.subtitle}</p>
         </div>
       </header>
 
@@ -48,15 +50,15 @@ export default async function SettingsPage({
             <div>
               <strong>{user.name}</strong>
               <span>
-                {user.is_admin ? "Administrator" : "Member"} · joined{" "}
-                {formatJoinDate(user.created_at)}
+                {user.is_admin ? m.nav.administrator : m.nav.member} ·{" "}
+                {formatJoinDate(user.created_at, locale)}
               </span>
             </div>
           </div>
 
           <form action={updateProfileAction} className="form">
             <label className="field">
-              <span>Name</span>
+              <span>{m.settings.name}</span>
               <input
                 type="text"
                 name="name"
@@ -68,7 +70,7 @@ export default async function SettingsPage({
             </label>
 
             <label className="field">
-              <span>Currency</span>
+              <span>{m.settings.currency}</span>
               <select name="currency" defaultValue={user.currency}>
                 {CURRENCIES.map((currency) => (
                   <option key={currency} value={currency}>
@@ -78,13 +80,10 @@ export default async function SettingsPage({
               </select>
             </label>
 
-            <p className="field-hint">
-              Currency applies to every month you track. Amounts are not
-              converted.
-            </p>
+            <p className="field-hint">{m.settings.currencyHint}</p>
 
-            <SubmitButton pendingText="Saving…" className="btn primary">
-              Save profile
+            <SubmitButton className="btn primary">
+              {m.settings.saveProfile}
             </SubmitButton>
           </form>
         </section>
@@ -92,34 +91,34 @@ export default async function SettingsPage({
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>Change password</h2>
-              <p className="muted small">At least 8 characters.</p>
+              <h2>{m.settings.passwordTitle}</h2>
+              <p className="muted small">{m.settings.passwordSubtitle}</p>
             </div>
           </div>
 
           <form action={changePasswordAction} className="form">
             <label className="field">
-              <span>Current password</span>
+              <span>{m.settings.currentPassword}</span>
               <PasswordField
                 name="current_password"
                 autoComplete="current-password"
-                placeholder="Your current password"
+                placeholder={m.settings.currentPasswordPlaceholder}
               />
             </label>
 
             <label className="field">
-              <span>New password</span>
+              <span>{m.settings.newPassword}</span>
               <PasswordField
                 name="new_password"
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder={m.settings.newPasswordPlaceholder}
                 minLength={8}
                 showStrength
               />
             </label>
 
-            <SubmitButton pendingText="Updating…" className="btn primary">
-              Update password
+            <SubmitButton className="btn primary">
+              {m.settings.updatePassword}
             </SubmitButton>
           </form>
         </section>
@@ -127,22 +126,22 @@ export default async function SettingsPage({
         <section className="card account-card">
           <div className="card-head">
             <div>
-              <h2>Account</h2>
-              <p className="muted small">Session and role details.</p>
+              <h2>{m.settings.accountTitle}</h2>
+              <p className="muted small">{m.settings.accountSubtitle}</p>
             </div>
           </div>
 
           <dl className="account-list">
             <div>
-              <dt>Role</dt>
-              <dd>{user.is_admin ? "Administrator" : "Member"}</dd>
+              <dt>{m.settings.role}</dt>
+              <dd>{user.is_admin ? m.nav.administrator : m.nav.member}</dd>
             </div>
             <div>
-              <dt>Member since</dt>
-              <dd>{formatJoinDate(user.created_at)}</dd>
+              <dt>{m.settings.memberSince}</dt>
+              <dd>{formatJoinDate(user.created_at, locale)}</dd>
             </div>
             <div>
-              <dt>Currency</dt>
+              <dt>{m.settings.currency}</dt>
               <dd>{user.currency}</dd>
             </div>
           </dl>
@@ -150,12 +149,12 @@ export default async function SettingsPage({
           <div className="account-actions">
             {user.is_admin && (
               <Link className="btn ghost" href="/admin">
-                Manage accounts
+                {m.settings.manageAccounts}
               </Link>
             )}
             <form action={logoutAction}>
-              <SubmitButton pendingText="Signing out…" className="btn ghost danger-text">
-                Sign out
+              <SubmitButton className="btn ghost danger-text">
+                {m.nav.signOut}
               </SubmitButton>
             </form>
           </div>
