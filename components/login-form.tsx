@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { loginAction, type AuthState } from "@/app/actions/auth";
+import { useI18n } from "./i18n-provider";
 import { PasswordField } from "./password-field";
 import { SubmitButton } from "./submit-button";
 
 export function LoginForm() {
+  const { m } = useI18n();
   const [state, action] = useActionState<AuthState, FormData>(loginAction, null);
 
   return (
@@ -18,33 +20,31 @@ export function LoginForm() {
       )}
 
       <label className="field">
-        <span>Your name</span>
+        <span>{m.auth.name}</span>
         <input
           type="text"
           name="name"
           required
           autoComplete="username"
           maxLength={40}
-          placeholder="e.g. Christian"
+          placeholder={m.auth.namePlaceholder}
           autoFocus
         />
       </label>
 
       <label className="field">
-        <span>Password</span>
+        <span>{m.auth.password}</span>
         <PasswordField
           name="password"
           autoComplete="current-password"
-          placeholder="Your password"
+          placeholder={m.auth.passwordPlaceholder}
         />
       </label>
 
-      <SubmitButton pendingText="Signing in…" className="btn primary full">
-        Sign in
-      </SubmitButton>
+      <SubmitButton className="btn primary full">{m.auth.signIn}</SubmitButton>
 
       <p className="auth-switch">
-        New here? <Link href="/register">Create an account</Link>
+        {m.auth.newHere} <Link href="/register">{m.auth.createAnAccount}</Link>
       </p>
     </form>
   );
