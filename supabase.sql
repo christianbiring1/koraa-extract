@@ -66,6 +66,9 @@ create table if not exists public.transactions (
 
 create index if not exists transactions_month_idx on public.transactions (month_id);
 create index if not exists transactions_user_date_idx on public.transactions (user_id, date desc);
+create index if not exists transactions_month_date_idx on public.transactions (month_id, date desc);
+create index if not exists transactions_month_category_idx on public.transactions (month_id, subcategory);
+create index if not exists transactions_month_paid_idx on public.transactions (month_id, paid_with);
 
 alter table public.users enable row level security;
 alter table public.sessions enable row level security;
