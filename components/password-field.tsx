@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "./i18n-provider";
 import { EyeIcon, EyeOffIcon } from "./icons";
 
 function strengthOf(value: string): 0 | 1 | 2 | 3 {
@@ -12,8 +13,6 @@ function strengthOf(value: string): 0 | 1 | 2 | 3 {
   if (/[^a-z0-9]/i.test(value)) score += 1;
   return Math.min(3, Math.max(1, score)) as 1 | 2 | 3;
 }
-
-const strengthLabels = ["", "Fair", "Good", "Strong"];
 
 export function PasswordField({
   name,
@@ -30,9 +29,16 @@ export function PasswordField({
   maxLength?: number;
   showStrength?: boolean;
 }) {
+  const { m } = useI18n();
   const [visible, setVisible] = useState(false);
   const [value, setValue] = useState("");
   const strength = strengthOf(value);
+  const strengthLabels = [
+    "",
+    m.auth.strengthFair,
+    m.auth.strengthGood,
+    m.auth.strengthStrong,
+  ];
 
   return (
     <div className="password-field">
@@ -52,7 +58,9 @@ export function PasswordField({
           type="button"
           className="password-toggle"
           onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? "Hide password" : "Show password"}
+          aria-label={
+            visible ? m.auth.hidePassword : m.auth.showPassword
+          }
           tabIndex={-1}
         >
           {visible ? <EyeOffIcon /> : <EyeIcon />}
