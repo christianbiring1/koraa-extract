@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { registerAction, type AuthState } from "@/app/actions/auth";
+import { useI18n } from "./i18n-provider";
 import { PasswordField } from "./password-field";
 import { SubmitButton } from "./submit-button";
 
 export function RegisterForm() {
+  const { m } = useI18n();
   const [state, action] = useActionState<AuthState, FormData>(
     registerAction,
     null
@@ -21,7 +23,7 @@ export function RegisterForm() {
       )}
 
       <label className="field">
-        <span>Your name</span>
+        <span>{m.auth.name}</span>
         <input
           type="text"
           name="name"
@@ -29,28 +31,28 @@ export function RegisterForm() {
           autoComplete="username"
           minLength={2}
           maxLength={40}
-          placeholder="e.g. Christian"
+          placeholder={m.auth.namePlaceholder}
           autoFocus
         />
       </label>
 
       <label className="field">
-        <span>Password</span>
+        <span>{m.auth.password}</span>
         <PasswordField
           name="password"
           autoComplete="new-password"
           minLength={8}
-          placeholder="At least 8 characters"
+          placeholder={m.auth.newPasswordPlaceholder}
           showStrength
         />
       </label>
 
-      <SubmitButton pendingText="Creating account…" className="btn primary full">
-        Create account
+      <SubmitButton className="btn primary full">
+        {m.auth.createAccount}
       </SubmitButton>
 
       <p className="auth-switch">
-        Already have an account? <Link href="/login">Sign in</Link>
+        {m.auth.haveAccount} <Link href="/login">{m.auth.signInLink}</Link>
       </p>
     </form>
   );
