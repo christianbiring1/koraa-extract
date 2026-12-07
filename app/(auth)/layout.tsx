@@ -1,19 +1,16 @@
 import Link from "next/link";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { Logo } from "@/components/logo";
+import { BUCKETS } from "@/lib/budget";
+import { getI18n } from "@/lib/preferences";
 
-const rule = [
-  { label: "Essentials", value: "51%" },
-  { label: "Family & Giving", value: "16%" },
-  { label: "Debt", value: "7%" },
-  { label: "Wants", value: "5%" },
-  { label: "Savings", value: "21%" },
-];
-
-export default function AuthLayout({
+export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { m } = await getI18n();
+
   return (
     <main className="auth-shell">
       <aside className="auth-aside">
@@ -21,39 +18,37 @@ export default function AuthLayout({
           <Logo />
 
           <div className="auth-pitch">
-            <p className="eyebrow light">Your money, on purpose</p>
-            <h1>A calmer way to run your month.</h1>
-            <p>
-              Built on a simple rule — 51 / 16 / 7 / 5 / 21 — so every salary
-              has a job before the month begins.
-            </p>
+            <p className="eyebrow light">{m.auth.pitchEyebrow}</p>
+            <h1>{m.auth.pitchTitle}</h1>
+            <p>{m.auth.pitchBody}</p>
           </div>
 
-          <div className="auth-rule" aria-label="Budget split rule">
-            {rule.map((item) => (
-              <div className="auth-rule-row" key={item.label}>
-                <span className="auth-rule-label">{item.label}</span>
+          <div className="auth-rule" aria-label={m.utility.budgetRule}>
+            {BUCKETS.map((bucket) => (
+              <div className="auth-rule-row" key={bucket.key}>
+                <span className="auth-rule-label">{m.buckets[bucket.key]}</span>
                 <span className="auth-rule-track">
                   <span
                     className="auth-rule-fill"
-                    style={{ width: item.value }}
+                    style={{ width: `${bucket.rate}%` }}
                   />
                 </span>
-                <span className="auth-rule-value">{item.value}</span>
+                <span className="auth-rule-value">{bucket.rate}%</span>
               </div>
             ))}
           </div>
 
-          <p className="auth-aside-foot">
-            Private by design — just you and the people you invite.
-          </p>
+          <p className="auth-aside-foot">{m.auth.privateNote}</p>
         </div>
       </aside>
 
       <section className="auth-main">
+        <div className="auth-utility">
+          <LanguageSwitcher />
+        </div>
         <div className="auth-card">{children}</div>
         <p className="auth-foot">
-          <Link href="/">Budget Tracker</Link> · Plan calmly, spend clearly.
+          <Link href="/">{m.meta.title}</Link> · {m.auth.foot}
         </p>
       </section>
     </main>
