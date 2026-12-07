@@ -75,7 +75,9 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
 
   const { data: session, error: sessionError } = await db()
     .from("sessions")
-    .select("user_id, expires_at")
+    .select(
+      "expires_at, user:users(id, name, is_admin, currency, created_at)"
+    )
     .eq("token_hash", hashToken(token))
     .maybeSingle();
 
@@ -89,17 +91,11 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     return null;
   }
 
-  const { data: user, error: userError } = await db()
-    .from("users")
-    .select("id, name, is_admin, currency, created_at")
-    .eq("id", session.user_id)
-    .maybeSingle();
+  const user = (
+    Array.isArray(session.user) ? session.user[0] : session.user
+  ) as SessionUser | null | undefined;
 
-  if (userError) {
-    throw new Error("Could not load your account.");
-  }
-
-  return (user as SessionUser | null) ?? null;
+  return user ?? null;
 });
 
 export async function requireUser(): Promise<SessionUser> {
