@@ -1,20 +1,32 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { AddExpenseButton } from "@/components/add-expense-dialog";
 import { Flash } from "@/components/flash";
 import { MonthForm } from "@/components/month-form";
 import { MonthSelect } from "@/components/month-select";
 import { StatusPill } from "@/components/status-pill";
-import { TransactionForm } from "@/components/transaction-form";
-import { ArrowRightIcon, PlusIcon } from "@/components/icons";
+import {
+  ActivityIcon,
+  ArrowRightIcon,
+  CalendarIcon,
+  ClockIcon,
+  CoinsIcon,
+  PlusIcon,
+  ReceiptIcon,
+  TargetIcon,
+  WalletIcon,
+} from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import {
   BUCKETS,
   buildMonthSummary,
   CATEGORY_BY_KEY,
   rateLabel,
-  type BucketSummary,
 } from "@/lib/budget";
-import { getMonth, listMonths, listTransactions } from "@/lib/data";
+import { listMonths, listTransactions } from "@/lib/data";
 import { errorMessage, okMessage } from "@/lib/flash";
+import { categoryLabel, interpolate } from "@/lib/i18n";
+import { getI18n } from "@/lib/preferences";
 import {
   currentMonthKey,
   formatMoney,
@@ -44,38 +56,31 @@ function bucketHref(month: string, bucket?: string): string {
   return `/dashboard?${search.toString()}`;
 }
 
-function BucketCard({
-  bucket,
-  currency,
+function KpiCard({
+  label,
+  value,
+  caption,
+  icon,
+  tone = "slate",
+  negative = false,
 }: {
-  bucket: BucketSummary;
-  currency: "RWF" | "CDF" | "USD";
+  label: string;
+  value: string;
+  caption: string;
+  icon: ReactNode;
+  tone?: "slate" | "green" | "danger";
+  negative?: boolean;
 }) {
   return (
-    <article className={`bucket-card bucket-${bucket.key}`}>
-      <div className="bucket-top">
-        <span className="bucket-title">
-          <span className="bucket-icon" aria-hidden="true">
-            {bucket.icon}
-          </span>
-          {bucket.name}
+    <article className={`kpi-card tone-${tone} ${negative ? "is-negative" : ""}`}>
+      <div className="kpi-top">
+        <span className="kpi-label">{label}</span>
+        <span className="kpi-icon" aria-hidden="true">
+          {icon}
         </span>
-        <strong>{rateLabel(bucket.rate)}</strong>
       </div>
-      <p>
-        {formatMoney(bucket.spent, currency)}
-        <span>of {formatMoney(bucket.allocated, currency)}</span>
-      </p>
-      <div
-        className={`bar sm ${barTone(bucket.progress)}`}
-        role="progressbar"
-        aria-label={`${bucket.name} budget used`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.min(100, Math.round(bucket.progress))}
-      >
-        <span style={{ width: `${Math.min(100, Math.max(0, bucket.progress))}%` }} />
-      </div>
+      <strong className="kpi-value">{value}</strong>
+      <span className="kpi-caption">{caption}</span>
     </article>
   );
 }
@@ -85,13 +90,17 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<DashboardParams>;
 }) {
-  const user = await requireUser();
-  const params = await searchParams;
+  const [{ locale, m }, user, params] = await Promise.all([
+    getI18n(),
+    requireUser(),
+    searchParams,
+  ]);
+
   const months = await listMonths(user.id);
   const selected =
     months.find((option) => option.month === params.month) ?? months[0] ?? null;
   const month = selected?.month ?? null;
-  const monthData = selected ? await getMonth(user.id, selected.month) : null;
+  const monthData = selected;
   const transactions = monthData
     ? await listTransactions(user.id, monthData.id)
     : [];
@@ -99,8 +108,8 @@ export default async function DashboardPage({
     ? buildMonthSummary(monthData.salary, transactions)
     : null;
   const showNewMonth = Boolean(monthData) && params.new === "1";
-  const ok = okMessage(params.ok);
-  const error = errorMessage(params.error);
+  const ok = okMessage(params.ok, m);
+  const error = errorMessage(params.error, m);
   const firstName = user.name.split(" ")[0];
   const currency = user.currency;
 
@@ -117,24 +126,27 @@ export default async function DashboardPage({
     pace && summary ? summary.progress <= pace.elapsedPct + 5 : true;
   const paceLabel =
     pace?.state === "past"
-      ? "Month closed"
+      ? m.dashboard.monthClosed
       : pace?.state === "future"
-        ? "Upcoming"
+        ? m.dashboard.upcoming
         : paceOnTrack
-          ? "On pace"
-          : "Watch pace";
+          ? m.dashboard.onPace
+          : m.dashboard.watchPace;
   const recentTransactions = transactions.slice(0, 3);
+  const monthLabel = month ? formatMonth(month, "long", locale) : "";
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Overview</p>
-          <h1>Hi, {firstName}</h1>
+          <p className="eyebrow">{m.dashboard.eyebrow}</p>
+          <h1>
+            {m.dashboard.greeting}, {firstName}
+          </h1>
           <p className="page-sub">
             {month
-              ? `Here is how ${formatMonth(month)} is shaping up.`
-              : "Let's set up your first month."}
+              ? interpolate(m.dashboard.subtitle, { month: monthLabel })
+              : m.dashboard.subtitleEmpty}
           </p>
         </div>
         <div className="head-actions">
@@ -147,7 +159,7 @@ export default async function DashboardPage({
               href={`/dashboard?month=${month}${showNewMonth ? "" : "&new=1"}`}
             >
               <PlusIcon className="btn-icon" />
-              {showNewMonth ? "Close" : "New month"}
+              {showNewMonth ? m.common.close : m.dashboard.newMonth}
             </Link>
           )}
         </div>
@@ -160,135 +172,181 @@ export default async function DashboardPage({
         <>
           <section className="card onboarding">
             <div className="onboarding-copy">
-              <p className="eyebrow">Getting started</p>
-              <h2>Give every franc a job.</h2>
-              <p>
-                Enter your net salary once. The tracker splits it into 14
-                categories using your 51 / 16 / 7 / 5 / 21 rule, then follows
-                every expense against its line.
-              </p>
+              <p className="eyebrow">{m.dashboard.onboardingEyebrow}</p>
+              <h2>{m.dashboard.onboardingTitle}</h2>
+              <p>{m.dashboard.onboardingBody}</p>
 
               <div className="rule-chips">
                 {BUCKETS.map((bucket) => (
-                  <span className={`rule-chip bucket-${bucket.key}`} key={bucket.key}>
+                  <span className="rule-chip" key={bucket.key}>
                     <span aria-hidden="true">{bucket.icon}</span>
                     <strong>{bucket.rate}%</strong>
-                    {bucket.name}
+                    {m.buckets[bucket.key]}
                   </span>
                 ))}
               </div>
             </div>
 
             <div className="onboarding-form">
-              <h3>Set up your first month</h3>
+              <h3>{m.dashboard.firstMonth}</h3>
               <MonthForm
                 mode="new"
                 month={currentMonthKey()}
                 currency={currency}
-                submitLabel="Create my plan"
+                submitLabel={m.dashboard.createPlan}
               />
             </div>
           </section>
 
           <section className="card muted-card">
-            <h2>How it works</h2>
+            <h2>{m.dashboard.howTitle}</h2>
             <div className="how-grid">
-              <div>
-                <span className="how-number">1</span>
-                <strong>Add your salary</strong>
-                <p>One number per month. Allocations fill in automatically.</p>
-              </div>
-              <div>
-                <span className="how-number">2</span>
-                <strong>Log expenses</strong>
-                <p>Pick a category, add the amount, and move on.</p>
-              </div>
-              <div>
-                <span className="how-number">3</span>
-                <strong>Watch the bars</strong>
-                <p>Green is on track, amber is watch, red is over.</p>
-              </div>
+              {m.dashboard.how.map((step, index) => (
+                <div key={step.title}>
+                  <span className="how-number">{index + 1}</span>
+                  <strong>{step.title}</strong>
+                  <p>{step.body}</p>
+                </div>
+              ))}
             </div>
           </section>
         </>
       )}
 
-      {monthData && summary && (
+      {monthData && summary && pace && (
         <>
           {showNewMonth && (
             <section className="card">
               <div className="card-head">
                 <div>
-                  <h2>Start another month</h2>
-                  <p className="muted small">
-                    Each month keeps its own salary and expense history.
-                  </p>
+                  <h2>{m.dashboard.newMonthTitle}</h2>
+                  <p className="muted small">{m.dashboard.newMonthBody}</p>
                 </div>
-                <Link className="text-link inline-link" href={`/dashboard?month=${month}`}>
-                  Cancel
+                <Link
+                  className="text-link inline-link"
+                  href={`/dashboard?month=${month}`}
+                >
+                  {m.common.cancel}
                 </Link>
               </div>
               <MonthForm
                 mode="new"
                 month={currentMonthKey()}
                 currency={currency}
-                submitLabel="Create month"
+                submitLabel={m.dashboard.createMonth}
               />
             </section>
           )}
 
-          <section className="hero-card">
-            <div className="hero-copy">
-              <div className="hero-top">
-                <span className="hero-chip">{formatMonth(monthData.month)}</span>
-                {summary.salary > 0 && (
-                  <span className={`pace-chip ${paceOnTrack ? "good" : "warn"}`}>
-                    <span aria-hidden="true" />
-                    {paceLabel}
-                  </span>
-                )}
-              </div>
-              <h2>{formatMoney(summary.salary, currency)}</h2>
-              <p>
-                Monthly salary · {formatMoney(summary.totalSpent, currency)} spent
-              </p>
-              <div
-                className={`hero-bar ${barTone(summary.progress)}`}
-                role="progressbar"
-                aria-label="Share of salary spent"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.min(100, Math.round(summary.progress))}
+          <section className="card info-card">
+            <div className="info-card-head">
+              <h2>{m.dashboard.infoTitle}</h2>
+              <span
+                className={`status-pill ${paceOnTrack ? "on-track" : "watch"}`}
               >
-                <span
-                  style={{ width: `${Math.min(100, Math.max(0, summary.progress))}%` }}
-                />
-              </div>
-              <span className="hero-meta">
-                {pace?.state === "current"
-                  ? `${Math.round(summary.progress)}% used · ${pace.daysLeft} days left`
-                  : pace?.state === "past"
-                    ? `${Math.round(summary.progress)}% used · month closed`
-                    : "Future month · planning only"}
+                {paceOnTrack ? m.dashboard.healthy : m.dashboard.attention}
               </span>
             </div>
 
-            <div className="hero-stats">
-              <div>
-                <span>Spent</span>
-                <strong>{formatMoney(summary.totalSpent, currency)}</strong>
+            <div className="info-grid">
+              <div className="info-item">
+                <span className="info-icon" aria-hidden="true">
+                  <CalendarIcon />
+                </span>
+                <div>
+                  <span className="info-label">{m.dashboard.month}</span>
+                  <strong>{formatMonth(monthData.month, "long", locale)}</strong>
+                  <small>{m.dashboard.budgetPeriod}</small>
+                </div>
               </div>
-              <div>
-                <span>{summary.totalRemaining < 0 ? "Over budget" : "Left to spend"}</span>
-                <strong className={summary.totalRemaining < 0 ? "negative" : ""}>
-                  {formatMoney(Math.abs(summary.totalRemaining), currency)}
-                </strong>
+
+              <div className="info-item">
+                <span className="info-icon" aria-hidden="true">
+                  <ClockIcon />
+                </span>
+                <div>
+                  <span className="info-label">{m.dashboard.daysLeft}</span>
+                  <strong>
+                    {pace.state === "current"
+                      ? interpolate(m.dashboard.daysValue, {
+                          days: pace.daysLeft,
+                        })
+                      : pace.state === "past"
+                        ? m.dashboard.closed
+                        : m.dashboard.upcoming}
+                  </strong>
+                  <small>
+                    {pace.state === "past"
+                      ? m.dashboard.monthCompleted
+                      : interpolate(m.dashboard.dayMonth, {
+                          days: pace.daysInMonth,
+                        })}
+                  </small>
+                </div>
               </div>
-              <div>
-                <span>Savings plan</span>
-                <strong>{formatMoney(summary.savingsPlan, currency)}</strong>
+
+              <div className="info-item">
+                <span className="info-icon" aria-hidden="true">
+                  <ActivityIcon />
+                </span>
+                <div>
+                  <span className="info-label">{m.dashboard.pace}</span>
+                  <strong className={!paceOnTrack ? "warn-text" : ""}>
+                    {paceLabel}
+                  </strong>
+                  <small>
+                    {interpolate(m.dashboard.percentSpent, {
+                      percent: Math.round(summary.progress),
+                    })}
+                  </small>
+                </div>
               </div>
             </div>
+          </section>
+
+          <section className="kpi-grid" aria-label={m.dashboard.kpiAria}>
+            <KpiCard
+              label={m.dashboard.kpiSalary}
+              value={formatMoney(summary.salary, currency, locale)}
+              caption={m.dashboard.kpiSalaryCaption}
+              icon={<WalletIcon />}
+              tone="green"
+            />
+            <KpiCard
+              label={m.dashboard.kpiSpent}
+              value={formatMoney(summary.totalSpent, currency, locale)}
+              caption={interpolate(m.dashboard.kpiSpentCaption, {
+                percent: Math.round(summary.progress),
+              })}
+              icon={<ReceiptIcon />}
+            />
+            <KpiCard
+              label={
+                summary.totalRemaining < 0
+                  ? m.dashboard.kpiOver
+                  : m.dashboard.kpiLeft
+              }
+              value={formatMoney(
+                Math.abs(summary.totalRemaining),
+                currency,
+                locale
+              )}
+              caption={
+                summary.totalRemaining < 0
+                  ? m.dashboard.kpiOverCaption
+                  : m.dashboard.kpiLeftCaption
+              }
+              icon={<CoinsIcon />}
+              tone={summary.totalRemaining < 0 ? "danger" : "slate"}
+              negative={summary.totalRemaining < 0}
+            />
+            <KpiCard
+              label={m.dashboard.kpiSavings}
+              value={formatMoney(summary.savingsPlan, currency, locale)}
+              caption={m.dashboard.kpiSavingsCaption}
+              icon={<TargetIcon />}
+              tone="green"
+            />
           </section>
 
           {summary.salary === 0 && (
@@ -296,201 +354,326 @@ export default async function DashboardPage({
               <span className="flash-symbol" aria-hidden="true">
                 !
               </span>
-              <span>
-                This month has no salary yet. Add one under “Monthly plan” to
-                activate the allocations.
-              </span>
+              <span>{m.dashboard.salaryMissing}</span>
             </div>
           )}
 
-          <section className="bucket-grid" aria-label="Budget buckets">
-            {summary.buckets.map((bucket) => (
-              <BucketCard key={bucket.key} bucket={bucket} currency={currency} />
-            ))}
-          </section>
-
           <div className="dash-grid">
-            <section className="card">
-              <div className="card-head">
-                <div>
-                  <h2>Categories</h2>
-                  <p className="muted small">
-                    {visibleCategoryCount} lines · {formatMonth(monthData.month)}
-                  </p>
+            <div className="dash-left">
+              <section className="card allocation-card">
+                <div className="card-head">
+                  <div>
+                    <h2>{m.dashboard.allocationTitle}</h2>
+                    <p className="muted small">
+                      {m.dashboard.allocationSubtitle}
+                    </p>
+                  </div>
+                  <span className="head-total">
+                    {formatMoney(summary.salary, currency, locale)}
+                    <span>{m.dashboard.salaryLabel}</span>
+                  </span>
                 </div>
-                <span className="head-total">
-                  {formatMoney(
-                    activeBucket
-                      ? summary.buckets.find((bucket) => bucket.key === activeBucket.key)
-                          ?.spent ?? 0
-                      : summary.totalSpent,
-                    currency
-                  )}
-                  <span>spent</span>
-                </span>
-              </div>
 
-              <nav className="filter-chips" aria-label="Filter categories by bucket">
-                <Link
-                  href={bucketHref(monthData.month)}
-                  aria-current={!activeBucket ? "page" : undefined}
-                  className={`filter-chip ${!activeBucket ? "is-active" : ""}`}
-                >
-                  All
-                </Link>
-                {BUCKETS.map((bucket) => (
-                  <Link
-                    key={bucket.key}
-                    href={bucketHref(monthData.month, bucket.key)}
-                    aria-current={activeBucket?.key === bucket.key ? "page" : undefined}
-                    className={`filter-chip bucket-${bucket.key} ${
-                      activeBucket?.key === bucket.key ? "is-active" : ""
-                    }`}
-                  >
-                    <span aria-hidden="true">{bucket.icon}</span>
-                    {bucket.name}
-                  </Link>
-                ))}
-              </nav>
+                <div className="allocation-list">
+                  {summary.buckets.map((bucket) => (
+                    <div className="allocation-row" key={bucket.key}>
+                      <span className="allocation-icon" aria-hidden="true">
+                        {bucket.icon}
+                      </span>
 
-              <div className="category-groups">
-                {visibleBuckets.map((bucket) => {
-                  const bucketSummary = summary.buckets.find(
-                    (item) => item.key === bucket.key
-                  );
-                  const categories = summary.categories.filter(
-                    (category) => category.bucket === bucket.key
-                  );
-
-                  return (
-                    <div className="category-group" key={bucket.key}>
-                      <div className="category-group-head">
-                        <h3>
-                          <span className={`bucket-dot bucket-${bucket.key}`} />
-                          {bucket.name}
-                        </h3>
-                        <span>
-                          {formatMoney(bucketSummary?.spent ?? 0, currency)} of{" "}
-                          {formatMoney(bucketSummary?.allocated ?? 0, currency)}
-                        </span>
+                      <div className="allocation-main">
+                        <div className="allocation-line">
+                          <strong>{m.buckets[bucket.key]}</strong>
+                          <span>
+                            {formatMoney(bucket.spent, currency, locale)}{" "}
+                            {m.common.of}{" "}
+                            {formatMoney(bucket.allocated, currency, locale)}
+                          </span>
+                        </div>
+                        <div
+                          className={`bar sm ${barTone(bucket.progress)}`}
+                          role="progressbar"
+                          aria-label={`${m.buckets[bucket.key]} — ${m.dashboard.kpiSpent}`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={Math.min(
+                            100,
+                            Math.round(bucket.progress)
+                          )}
+                        >
+                          <span
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(0, bucket.progress)
+                              )}%`,
+                            }}
+                          />
+                        </div>
                       </div>
 
-                      {categories.map((category) => (
-                        <div className="cat-row" key={category.key}>
-                          <span
-                            className={`cat-emoji bucket-${category.bucket}`}
-                            aria-hidden="true"
-                          >
-                            {category.emoji}
-                          </span>
-
-                          <div className="cat-main">
-                            <div className="cat-title">
-                              <strong>{category.name}</strong>
-                              <span>
-                                {rateLabel(category.rate)} · {category.suggested}
-                              </span>
-                            </div>
-                            <div
-                              className={`bar sm ${category.status}`}
-                              role="progressbar"
-                              aria-label={`${category.name} budget used`}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-valuenow={Math.min(100, Math.round(category.progress))}
-                            >
-                              <span
-                                style={{
-                                  width: `${Math.min(100, Math.max(0, category.progress))}%`,
-                                }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="cat-money">
-                            <strong>{formatMoney(category.spent, currency)}</strong>
-                            <span>of {formatMoney(category.allocated, currency)}</span>
-                          </div>
-
-                          <div className="cat-side">
-                            {category.spent > 0 && (
-                              <StatusPill status={category.status} />
-                            )}
-                            <span className={category.remaining < 0 ? "negative" : ""}>
-                              {category.remaining < 0 ? "Over " : "Left "}
-                              {formatMoney(Math.abs(category.remaining), currency)}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                      <span
+                        className={`allocation-left ${
+                          bucket.remaining < 0 ? "negative" : ""
+                        }`}
+                      >
+                        {bucket.remaining < 0 ? m.common.over : m.common.left}{" "}
+                        {formatMoney(
+                          Math.abs(bucket.remaining),
+                          currency,
+                          locale
+                        )}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            </section>
+                  ))}
+                </div>
+              </section>
 
-            <aside className="dash-aside">
               <section className="card">
                 <div className="card-head">
                   <div>
-                    <h2>Quick expense</h2>
-                    <p className="muted small">Add today&apos;s spending.</p>
+                    <h2>{m.dashboard.categoriesTitle}</h2>
+                    <p className="muted small">
+                      {interpolate(m.dashboard.categoryLines, {
+                        count: visibleCategoryCount,
+                        month: formatMonth(monthData.month, "long", locale),
+                      })}
+                    </p>
+                  </div>
+                  <span className="head-total">
+                    {formatMoney(
+                      activeBucket
+                        ? summary.buckets.find(
+                            (bucket) => bucket.key === activeBucket.key
+                          )?.spent ?? 0
+                        : summary.totalSpent,
+                      currency,
+                      locale
+                    )}
+                    <span>{m.dashboard.spentLabel}</span>
+                  </span>
+                </div>
+
+                <nav
+                  className="filter-chips"
+                  aria-label={m.dashboard.categoriesTitle}
+                >
+                  <Link
+                    href={bucketHref(monthData.month)}
+                    aria-current={!activeBucket ? "page" : undefined}
+                    className={`filter-chip ${!activeBucket ? "is-active" : ""}`}
+                  >
+                    {m.dashboard.filterAll}
+                  </Link>
+                  {BUCKETS.map((bucket) => (
+                    <Link
+                      key={bucket.key}
+                      href={bucketHref(monthData.month, bucket.key)}
+                      aria-current={
+                        activeBucket?.key === bucket.key ? "page" : undefined
+                      }
+                      className={`filter-chip ${
+                        activeBucket?.key === bucket.key ? "is-active" : ""
+                      }`}
+                    >
+                      <span aria-hidden="true">{bucket.icon}</span>
+                      {m.buckets[bucket.key]}
+                    </Link>
+                  ))}
+                </nav>
+
+                <div className="category-groups">
+                  {visibleBuckets.map((bucket) => {
+                    const bucketSummary = summary.buckets.find(
+                      (item) => item.key === bucket.key
+                    );
+                    const categories = summary.categories.filter(
+                      (category) => category.bucket === bucket.key
+                    );
+
+                    return (
+                      <div className="category-group" key={bucket.key}>
+                        <div className="category-group-head">
+                          <h3>{m.buckets[bucket.key]}</h3>
+                          <span>
+                            {formatMoney(
+                              bucketSummary?.spent ?? 0,
+                              currency,
+                              locale
+                            )}{" "}
+                            {m.common.of}{" "}
+                            {formatMoney(
+                              bucketSummary?.allocated ?? 0,
+                              currency,
+                              locale
+                            )}
+                          </span>
+                        </div>
+
+                        {categories.map((category) => (
+                          <div className="cat-row" key={category.key}>
+                            <span className="cat-emoji" aria-hidden="true">
+                              {category.emoji}
+                            </span>
+
+                            <div className="cat-main">
+                              <div className="cat-title">
+                                <strong>{categoryLabel(m, category.key, category.name)}</strong>
+                                <span>
+                                  {rateLabel(category.rate)} ·{" "}
+                                  {category.suggested}
+                                </span>
+                              </div>
+                              <div
+                                className={`bar sm ${category.status}`}
+                                role="progressbar"
+                                aria-label={`${categoryLabel(m, category.key, category.name)} — ${m.dashboard.kpiSpent}`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={Math.min(
+                                  100,
+                                  Math.round(category.progress)
+                                )}
+                              >
+                                <span
+                                  style={{
+                                    width: `${Math.min(
+                                      100,
+                                      Math.max(0, category.progress)
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="cat-money">
+                              <strong>
+                                {formatMoney(
+                                  category.spent,
+                                  currency,
+                                  locale
+                                )}
+                              </strong>
+                              <span>
+                                {m.common.of}{" "}
+                                {formatMoney(
+                                  category.allocated,
+                                  currency,
+                                  locale
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="cat-side">
+                              {category.spent > 0 && (
+                                <StatusPill status={category.status} />
+                              )}
+                              <span
+                                className={
+                                  category.remaining < 0 ? "negative" : ""
+                                }
+                              >
+                                {category.remaining < 0
+                                  ? m.common.over
+                                  : m.common.left}{" "}
+                                {formatMoney(
+                                  Math.abs(category.remaining),
+                                  currency,
+                                  locale
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+
+            <aside className="dash-aside">
+              <section className="card quick-card">
+                <div className="card-head">
+                  <div>
+                    <h2>{m.dashboard.quickTitle}</h2>
+                    <p className="muted small">{m.dashboard.quickSubtitle}</p>
                   </div>
                 </div>
-                <TransactionForm
-                  month={monthData.month}
-                  currency={currency}
-                  defaultDate={todayISO()}
-                  compact
-                  after="dashboard"
-                />
-                <Link
-                  className="text-link"
-                  href={`/transactions?month=${monthData.month}`}
-                >
-                  More options
-                  <ArrowRightIcon className="text-link-icon" />
-                </Link>
+
+                <div className="quick-actions">
+                  <AddExpenseButton
+                    month={monthData.month}
+                    currency={currency}
+                    defaultDate={todayISO()}
+                    after="dashboard"
+                    className="quick-action"
+                  >
+                    <span className="quick-action-icon">
+                      <PlusIcon />
+                    </span>
+                    <span className="quick-action-text">
+                      <strong>{m.dashboard.addExpense}</strong>
+                      <span>{m.dashboard.addExpenseBody}</span>
+                    </span>
+                    <ArrowRightIcon className="quick-action-chevron" />
+                  </AddExpenseButton>
+
+                  <Link
+                    className="quick-action"
+                    href={`/transactions?month=${monthData.month}`}
+                  >
+                    <span className="quick-action-icon">
+                      <ReceiptIcon />
+                    </span>
+                    <span className="quick-action-text">
+                      <strong>{m.dashboard.openLedger}</strong>
+                      <span>{m.dashboard.openLedgerBody}</span>
+                    </span>
+                    <ArrowRightIcon className="quick-action-chevron" />
+                  </Link>
+                </div>
               </section>
 
               {recentTransactions.length > 0 && (
                 <section className="card recent-card">
                   <div className="card-head">
                     <div>
-                      <h2>Recent</h2>
-                      <p className="muted small">Latest expenses.</p>
+                      <h2>{m.dashboard.recentTitle}</h2>
+                      <p className="muted small">
+                        {m.dashboard.recentSubtitle}
+                      </p>
                     </div>
                     <Link
                       className="text-link inline-link"
                       href={`/transactions?month=${monthData.month}`}
                     >
-                      View all
+                      {m.common.viewAll}
                     </Link>
                   </div>
 
                   <ul className="mini-tx-list">
                     {recentTransactions.map((transaction) => {
-                      const category = CATEGORY_BY_KEY.get(transaction.subcategory);
+                      const category = CATEGORY_BY_KEY.get(
+                        transaction.subcategory
+                      );
 
                       return (
                         <li key={transaction.id}>
-                          <span
-                            className={`mini-tx-icon ${
-                              category ? `bucket-${category.bucket}` : ""
-                            }`}
-                            aria-hidden="true"
-                          >
+                          <span className="mini-tx-icon" aria-hidden="true">
                             {category?.emoji ?? "🧾"}
                           </span>
                           <div>
                             <strong>{transaction.name}</strong>
                             <span>
-                              {formatShortDate(transaction.date)} ·{" "}
-                              {category?.name ?? transaction.subcategory}
+                              {formatShortDate(transaction.date, locale)} ·{" "}
+                              {category
+                                ? categoryLabel(m, category.key, category.name)
+                                : transaction.subcategory}
                             </span>
                           </div>
                           <span className="mini-tx-amount">
-                            -{formatMoney(transaction.amount, currency)}
+                            -{formatMoney(transaction.amount, currency, locale)}
                           </span>
                         </li>
                       );
@@ -502,25 +685,27 @@ export default async function DashboardPage({
               <section className="card">
                 <div className="card-head">
                   <div>
-                    <h2>Monthly plan</h2>
-                    <p className="muted small">Salary and notes.</p>
+                    <h2>{m.dashboard.planTitle}</h2>
+                    <p className="muted small">{m.dashboard.planSubtitle}</p>
                   </div>
                 </div>
 
                 <div className="plan-line">
-                  <span>Salary</span>
-                  <strong>{formatMoney(summary.salary, currency)}</strong>
+                  <span>{m.dashboard.salary}</span>
+                  <strong>
+                    {formatMoney(summary.salary, currency, locale)}
+                  </strong>
                 </div>
 
                 <details className="disclosure">
-                  <summary>Edit salary &amp; notes</summary>
+                  <summary>{m.dashboard.editPlan}</summary>
                   <MonthForm
                     mode="edit"
                     month={monthData.month}
                     salary={monthData.salary}
                     notes={monthData.notes}
                     currency={currency}
-                    submitLabel="Save plan"
+                    submitLabel={m.dashboard.savePlan}
                   />
                 </details>
               </section>
