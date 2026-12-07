@@ -1,3 +1,5 @@
+import type { Locale } from "./i18n";
+
 export const CURRENCIES = ["RWF", "CDF", "USD"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
@@ -7,43 +9,54 @@ export function toCurrency(value: string | null | undefined): Currency {
     : "RWF";
 }
 
-export function formatMoney(amount: number, currency: Currency): string {
+export function formatMoney(
+  amount: number,
+  currency: Currency,
+  locale: Locale = "en"
+): string {
   const decimals = currency === "USD" ? 2 : 0;
-  const value = Math.abs(amount).toLocaleString("en-US", {
+  const localeCode = locale === "fr" ? "fr-FR" : "en-US";
+  const formatted = Math.abs(amount).toLocaleString(localeCode, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+  const value =
+    locale === "fr" ? formatted.replace(/[\u202f\u00a0]/g, " ") : formatted;
   const sign = amount < 0 ? "-" : "";
   return currency === "USD" ? `${sign}$${value}` : `${sign}${currency} ${value}`;
 }
 
-export function formatMonth(key: string, variant: "long" | "short" = "long"): string {
+export function formatMonth(
+  key: string,
+  variant: "long" | "short" = "long",
+  locale: Locale = "en"
+): string {
   const [year, month] = key.split("-").map(Number);
   if (!year || !month) return key;
 
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
     month: variant === "short" ? "short" : "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
-export function formatShortDate(value: string): string {
+export function formatShortDate(value: string, locale: Locale = "en"): string {
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return value;
 
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   }).format(date);
 }
 
-export function formatJoinDate(value: string): string {
+export function formatJoinDate(value: string, locale: Locale = "en"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
 
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
     month: "short",
     year: "numeric",
   }).format(date);
