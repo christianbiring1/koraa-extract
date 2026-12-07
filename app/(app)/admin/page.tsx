@@ -12,6 +12,8 @@ import { requireAdmin } from "@/lib/auth";
 import { listUsers } from "@/lib/data";
 import { errorMessage, okMessage } from "@/lib/flash";
 import { formatJoinDate, initials } from "@/lib/format";
+import { interpolate } from "@/lib/i18n";
+import { getI18n } from "@/lib/preferences";
 
 type AdminParams = {
   ok?: string;
@@ -23,23 +25,23 @@ export default async function AdminPage({
 }: {
   searchParams: Promise<AdminParams>;
 }) {
-  const admin = await requireAdmin();
-  const params = await searchParams;
+  const [{ locale, m }, admin, params] = await Promise.all([
+    getI18n(),
+    requireAdmin(),
+    searchParams,
+  ]);
   const users = await listUsers();
-  const ok = okMessage(params.ok);
-  const error = errorMessage(params.error);
+  const ok = okMessage(params.ok, m);
+  const error = errorMessage(params.error, m);
   const adminCount = users.filter((user) => user.is_admin).length;
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Accounts</p>
-          <h1>The people you trust</h1>
-          <p className="page-sub">
-            Create accounts and manage access. Everyone gets their own private
-            budget — admins never see another person&apos;s numbers.
-          </p>
+          <p className="eyebrow">{m.admin.eyebrow}</p>
+          <h1>{m.admin.title}</h1>
+          <p className="page-sub">{m.admin.subtitle}</p>
         </div>
       </header>
 
@@ -50,30 +52,27 @@ export default async function AdminPage({
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>Create an account</h2>
-              <p className="muted small">
-                Share the temporary password privately — they can change it in
-                Settings.
-              </p>
+              <h2>{m.admin.createTitle}</h2>
+              <p className="muted small">{m.admin.createSubtitle}</p>
             </div>
           </div>
 
           <form action={createUserAction} className="form">
             <div className="form-grid">
               <label className="field">
-                <span>Name</span>
+                <span>{m.admin.name}</span>
                 <input
                   type="text"
                   name="name"
                   required
                   minLength={2}
                   maxLength={40}
-                  placeholder="e.g. Aline"
+                  placeholder={m.admin.namePlaceholder}
                 />
               </label>
 
               <label className="field">
-                <span>Temporary password</span>
+                <span>{m.admin.tempPassword}</span>
                 <input
                   type="password"
                   name="password"
@@ -81,24 +80,24 @@ export default async function AdminPage({
                   minLength={8}
                   maxLength={72}
                   autoComplete="new-password"
-                  placeholder="At least 8 characters"
+                  placeholder={m.admin.tempPlaceholder}
                 />
               </label>
             </div>
 
-            <SubmitButton pendingText="Creating…" className="btn primary">
-              Create account
+            <SubmitButton className="btn primary">
+              {m.admin.createAccount}
             </SubmitButton>
           </form>
         </section>
 
         <section className="admin-stats">
           <div className="mini-stat">
-            <span>Accounts</span>
+            <span>{m.admin.accountsCount}</span>
             <strong>{users.length}</strong>
           </div>
           <div className="mini-stat">
-            <span>Admins</span>
+            <span>{m.admin.adminsCount}</span>
             <strong>{adminCount}</strong>
           </div>
         </section>
@@ -107,10 +106,8 @@ export default async function AdminPage({
       <section className="card">
         <div className="card-head">
           <div>
-            <h2>Accounts</h2>
-            <p className="muted small">
-              Reset a password to sign that person out everywhere.
-            </p>
+            <h2>{m.admin.listTitle}</h2>
+            <p className="muted small">{m.admin.listSubtitle}</p>
           </div>
         </div>
 
@@ -127,17 +124,24 @@ export default async function AdminPage({
                 <div className="user-main">
                   <div className="user-name">
                     <strong>{user.name}</strong>
-                    {isSelf && <span className="tiny-badge">You</span>}
-                    {user.is_admin && <span className="pill admin">Admin</span>}
+                    {isSelf && <span className="tiny-badge">{m.admin.you}</span>}
+                    {user.is_admin && (
+                      <span className="pill admin">{m.admin.adminBadge}</span>
+                    )}
                   </div>
                   <span>
-                    Joined {formatJoinDate(user.created_at)} · {user.currency}
+                    {interpolate(m.admin.joined, {
+                      date: formatJoinDate(user.created_at, locale),
+                      currency: user.currency,
+                    })}
                   </span>
                 </div>
 
                 <div className="user-actions">
                   <details className="inline-details">
-                    <summary className="btn small ghost">Reset password</summary>
+                    <summary className="btn small ghost">
+                      {m.admin.resetPassword}
+                    </summary>
                     <form action={resetPasswordAction} className="inline-form">
                       <input type="hidden" name="user_id" value={user.id} />
                       <input
@@ -147,14 +151,11 @@ export default async function AdminPage({
                         minLength={8}
                         maxLength={72}
                         autoComplete="new-password"
-                        placeholder="New password"
-                        aria-label={`New password for ${user.name}`}
+                        placeholder={m.admin.newPasswordPlaceholder}
+                        aria-label={`${m.admin.newPasswordPlaceholder} — ${user.name}`}
                       />
-                      <SubmitButton
-                        pendingText="Saving…"
-                        className="btn small primary"
-                      >
-                        Save
+                      <SubmitButton className="btn small primary">
+                        {m.admin.save}
                       </SubmitButton>
                     </form>
                   </details>
@@ -162,11 +163,10 @@ export default async function AdminPage({
                   {!isSelf && (
                     <form action={toggleAdminAction}>
                       <input type="hidden" name="user_id" value={user.id} />
-                      <SubmitButton
-                        pendingText="Saving…"
-                        className="btn small ghost"
-                      >
-                        {user.is_admin ? "Remove admin" : "Make admin"}
+                      <SubmitButton className="btn small ghost">
+                        {user.is_admin
+                          ? m.admin.removeAdmin
+                          : m.admin.makeAdmin}
                       </SubmitButton>
                     </form>
                   )}
@@ -175,8 +175,12 @@ export default async function AdminPage({
                     <form action={deleteUserAction}>
                       <input type="hidden" name="user_id" value={user.id} />
                       <ConfirmSubmit
-                        message={`Delete ${user.name}'s account and all of their budget data? This cannot be undone.`}
-                        title={`Delete ${user.name}`}
+                        message={interpolate(m.admin.deleteConfirm, {
+                          name: user.name,
+                        })}
+                        title={interpolate(m.admin.deleteTitle, {
+                          name: user.name,
+                        })}
                         className="icon-button danger"
                       >
                         <TrashIcon />
