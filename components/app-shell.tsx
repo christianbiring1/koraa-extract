@@ -3,47 +3,57 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { logoutAction } from "@/app/actions/auth";
 import { BUCKETS } from "@/lib/budget";
-import { initials } from "@/lib/format";
+import type { Theme } from "@/lib/theme";
 import {
   HomeIcon,
-  LogoutIcon,
   PlusIcon,
   ReceiptIcon,
   SettingsIcon,
   UsersIcon,
 } from "./icons";
 import { Logo } from "./logo";
+import { TopBarActions } from "./topbar-actions";
+import { UserMenu } from "./user-menu";
+import { useI18n } from "./i18n-provider";
 
 type ShellUser = {
   name: string;
   is_admin: boolean;
 };
 
-const baseNav = [
-  { href: "/dashboard", label: "Overview", icon: HomeIcon },
-  { href: "/transactions", label: "Transactions", icon: ReceiptIcon },
-  { href: "/settings", label: "Settings", icon: SettingsIcon },
+type NavItem = {
+  href: string;
+  labelKey: "overview" | "transactions" | "settings" | "accounts";
+  icon: typeof HomeIcon;
+};
+
+const baseNav: NavItem[] = [
+  { href: "/dashboard", labelKey: "overview", icon: HomeIcon },
+  { href: "/transactions", labelKey: "transactions", icon: ReceiptIcon },
+  { href: "/settings", labelKey: "settings", icon: SettingsIcon },
 ];
 
 export function AppShell({
   user,
+  theme,
   children,
 }: {
   user: ShellUser;
+  theme: Theme;
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const nav = user.is_admin
-    ? [...baseNav, { href: "/admin", label: "Accounts", icon: UsersIcon }]
+  const { m } = useI18n();
+  const nav: NavItem[] = user.is_admin
+    ? [...baseNav, { href: "/admin", labelKey: "accounts", icon: UsersIcon }]
     : baseNav;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
   const splitLabel = BUCKETS.map(
-    (bucket) => `${bucket.name} ${bucket.rate}%`
+    (bucket) => `${m.buckets[bucket.key]} ${bucket.rate}%`
   ).join(", ");
 
   return (
@@ -53,7 +63,7 @@ export function AppShell({
           <Logo />
         </div>
 
-        <nav className="side-nav" aria-label="Main navigation">
+        <nav className="side-nav" aria-label={m.nav.mainNavigation}>
           {nav.map((item) => (
             <Link
               key={item.href}
@@ -62,19 +72,23 @@ export function AppShell({
               className={`nav-link ${isActive(item.href) ? "is-active" : ""}`}
             >
               <item.icon className="nav-icon" />
-              <span>{item.label}</span>
+              <span>{m.nav[item.labelKey]}</span>
             </Link>
           ))}
         </nav>
 
-        <Link className="btn primary full sidebar-cta" href="/transactions">
+        <Link className="btn primary full sidebar-cta" href="/transactions?add=1">
           <PlusIcon className="btn-icon" />
-          Add expense
+          {m.nav.addExpense}
         </Link>
 
-        <div className="sidebar-rule" role="img" aria-label={`Budget split: ${splitLabel}`}>
+        <div
+          className="sidebar-rule"
+          role="img"
+          aria-label={`${m.utility.budgetRule}: ${splitLabel}`}
+        >
           <div className="sidebar-rule-head">
-            <span>Your budget rule</span>
+            <span>{m.utility.budgetRule}</span>
             <span>51·16·7·5·21</span>
           </div>
           <div className="rule-spectrum">
@@ -97,43 +111,38 @@ export function AppShell({
         </div>
 
         <div className="sidebar-foot">
-          <div className="user-chip">
-            <span className="avatar">{initials(user.name)}</span>
-            <span className="user-chip-text">
-              <strong>{user.name}</strong>
-              <span>{user.is_admin ? "Administrator" : "Member"}</span>
-            </span>
-          </div>
-          <form action={logoutAction}>
-            <button
-              className="icon-button"
-              type="submit"
-              aria-label="Sign out"
-              title="Sign out"
-            >
-              <LogoutIcon />
-            </button>
-          </form>
+          <UserMenu
+            name={user.name}
+            isAdmin={user.is_admin}
+            theme={theme}
+            variant="desktop"
+          />
         </div>
       </aside>
 
       <header className="mobile-bar">
         <div className="mobile-bar-top">
           <Logo />
-          <div className="mobile-user">
-            <span className="avatar avatar-sm">{initials(user.name)}</span>
-            <form action={logoutAction}>
-              <button className="icon-button" type="submit" aria-label="Sign out">
-                <LogoutIcon />
-              </button>
-            </form>
+          <div className="mobile-utility">
+            <TopBarActions />
+            <UserMenu
+              name={user.name}
+              isAdmin={user.is_admin}
+              theme={theme}
+              variant="mobile"
+            />
           </div>
         </div>
       </header>
 
-      <main className="app-main">{children}</main>
+      <main className="app-main">
+        <div className="app-topbar">
+          <TopBarActions />
+        </div>
+        {children}
+      </main>
 
-      <nav className="mobile-tabs" aria-label="Main navigation">
+      <nav className="mobile-tabs" aria-label={m.nav.mainNavigation}>
         {nav.map((item) => (
           <Link
             key={item.href}
@@ -142,7 +151,7 @@ export function AppShell({
             className={`mobile-tab ${isActive(item.href) ? "is-active" : ""}`}
           >
             <item.icon className="nav-icon" />
-            <span>{item.label}</span>
+            <span>{m.nav[item.labelKey]}</span>
           </Link>
         ))}
       </nav>
