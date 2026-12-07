@@ -1,27 +1,42 @@
 import type { Metadata } from "next";
-import { Manrope } from "next/font/google";
+import { Inter } from "next/font/google";
+import { I18nProvider } from "@/components/i18n-provider";
+import { getI18n, getTheme } from "@/lib/preferences";
 import "./globals.css";
 
-const manrope = Manrope({
+const inter = Inter({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-manrope",
+  variable: "--font-inter",
 });
 
-export const metadata: Metadata = {
-  title: "Budget Tracker",
-  description:
-    "A private monthly budget tracker built on the 51 / 16 / 7 / 5 / 21 rule.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { m } = await getI18n();
+  return {
+    title: m.meta.title,
+    description: m.meta.description,
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const [{ locale, m }, theme] = await Promise.all([getI18n(), getTheme()]);
+
   return (
-    <html lang="en" className={manrope.variable}>
-      <body>{children}</body>
+    <html
+      lang={locale}
+      data-theme={theme}
+      suppressHydrationWarning
+      className={inter.variable}
+    >
+      <body>
+        <I18nProvider locale={locale} messages={m}>
+          {children}
+        </I18nProvider>
+      </body>
     </html>
   );
 }
