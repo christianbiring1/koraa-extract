@@ -3,6 +3,8 @@ import {
   updateTransactionAction,
 } from "@/app/actions/budget";
 import { BUCKETS, categoriesForBucket } from "@/lib/budget";
+import { categoryLabel } from "@/lib/i18n";
+import { useI18n } from "./i18n-provider";
 import type { EditableTransaction } from "@/lib/data";
 import type { Currency } from "@/lib/format";
 import { PAID_WITH_OPTIONS } from "@/lib/validation";
@@ -23,6 +25,7 @@ export function TransactionForm({
   after?: "dashboard" | "transactions";
   transaction?: EditableTransaction;
 }) {
+  const { m } = useI18n();
   const editing = Boolean(transaction);
 
   return (
@@ -37,19 +40,19 @@ export function TransactionForm({
 
       <div className={compact ? "form-stack" : "form-grid"}>
         <label className="field">
-          <span>What was it?</span>
+          <span>{m.expense.what}</span>
           <input
             type="text"
             name="name"
             required
             maxLength={120}
-            placeholder="e.g. Groceries at the market"
+            placeholder={m.expense.whatPlaceholder}
             defaultValue={transaction?.name ?? ""}
           />
         </label>
 
         <label className="field">
-          <span>Amount</span>
+          <span>{m.expense.amount}</span>
           <span className="money-field">
             <span className="money-prefix">{currency === "USD" ? "$" : currency}</span>
             <input
@@ -66,20 +69,20 @@ export function TransactionForm({
         </label>
 
         <label className="field">
-          <span>Category</span>
+          <span>{m.expense.category}</span>
           <select
             name="subcategory"
             required
             defaultValue={transaction?.subcategory ?? ""}
           >
             <option value="" disabled>
-              Choose a category
+              {m.expense.chooseCategory}
             </option>
             {BUCKETS.map((bucket) => (
-              <optgroup key={bucket.key} label={bucket.name}>
+              <optgroup key={bucket.key} label={m.buckets[bucket.key]}>
                 {categoriesForBucket(bucket.key).map((category) => (
                   <option key={category.key} value={category.key}>
-                    {category.emoji} {category.name}
+                    {category.emoji} {categoryLabel(m, category.key, category.name)}
                   </option>
                 ))}
               </optgroup>
@@ -90,7 +93,7 @@ export function TransactionForm({
         {!compact && (
           <>
             <label className="field">
-              <span>Date</span>
+              <span>{m.expense.date}</span>
               <input
                 type="date"
                 name="date"
@@ -100,24 +103,24 @@ export function TransactionForm({
             </label>
 
             <label className="field">
-              <span>Paid with</span>
+              <span>{m.expense.paidWith}</span>
               <select name="paid_with" defaultValue={transaction?.paid_with ?? ""}>
-                <option value="">Not specified</option>
+                <option value="">{m.paidWith.none}</option>
                 {PAID_WITH_OPTIONS.map((option) => (
                   <option key={option} value={option}>
-                    {option}
+                    {m.paidWith[option]}
                   </option>
                 ))}
               </select>
             </label>
 
             <label className="field field-wide">
-              <span>Notes (optional)</span>
+              <span>{m.expense.notes}</span>
               <input
                 type="text"
                 name="notes"
                 maxLength={400}
-                placeholder="Anything worth remembering"
+                placeholder={m.expense.notesPlaceholder}
                 defaultValue={transaction?.notes ?? ""}
               />
             </label>
@@ -125,8 +128,8 @@ export function TransactionForm({
         )}
       </div>
 
-      <SubmitButton pendingText="Saving…" className="btn primary full">
-        {editing ? "Save changes" : "Add expense"}
+      <SubmitButton className="btn primary full">
+        {editing ? m.expense.saveSubmit : m.expense.addSubmit}
       </SubmitButton>
     </form>
   );
