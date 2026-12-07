@@ -120,6 +120,95 @@ export async function listTransactions(
   })) as TransactionRecord[];
 }
 
+export async function listMonthSpend(
+  userId: string,
+  monthId: string
+): Promise<{ amount: number; subcategory: string }[]> {
+  const { data, error } = await db()
+    .from("transactions")
+    .select("amount, subcategory")
+    .eq("user_id", userId)
+    .eq("month_id", monthId);
+
+  if (error) throw new Error("Could not load spending totals.");
+
+  return (data ?? []).map((transaction) => ({
+    amount: Number(transaction.amount),
+    subcategory: transaction.subcategory,
+  }));
+}
+
+export type TransactionSort = "date" | "name" | "amount" | "category";
+export type SortDirection = "asc" | "desc";
+
+export type TransactionTableQuery = {
+  userId: string;
+  monthId: string;
+  page: number;
+  pageSize: number;
+  search?: string;
+  category?: string;
+  paidWith?: string;
+  sort: TransactionSort;
+  direction: SortDirection;
+};
+
+export type TransactionTableResult = {
+  rows: TransactionRecord[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
+
+export async function queryTransactions({
+  userId,
+  monthId,
+  page,
+  pageSize,
+  search,
+  category,
+  paidWith,
+  sort,
+  direction,
+}: TransactionTableQuery): Promise<TransactionTableResult> {
+  const sortColumn =
+    sort === "name" ? "name" : sort === "category" ? "subcategory" : sort;
+
+  let request = db()
+    .from("transactions")
+    .select("id, name, amount, subcategory, date, paid_with, notes", {
+      count: "exact",
+    })
+    .eq("user_id", userId)
+    .eq("month_id", monthId);
+
+  if (search) request = request.ilike("name", `%${search}%`);
+  if (category) request = request.eq("subcategory", category);
+  if (paidWith) request = request.eq("paid_with", paidWith);
+
+  request = request.order(sortColumn, { ascending: direction === "asc" });
+  if (sortColumn !== "date") request = request.order("date", { ascending: false });
+  request = request.order("created_at", { ascending: false });
+
+  const from = (page - 1) * pageSize;
+
+  const { data, count, error } = await request.range(from, from + pageSize - 1);
+
+  if (error) throw new Error("Could not load transactions.");
+
+  const total = count ?? 0;
+
+  return {
+    rows: (data ?? []).map((transaction) => ({
+      ...transaction,
+      amount: Number(transaction.amount),
+    })) as TransactionRecord[],
+    total,
+    page,
+    pageCount: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
 export async function listUsers(): Promise<AdminUserRecord[]> {
   const { data, error } = await db()
     .from("users")
