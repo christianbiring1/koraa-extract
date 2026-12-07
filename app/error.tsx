@@ -1,25 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useI18n } from "@/components/i18n-provider";
 
 export default function GlobalError({ reset }: { reset: () => void }) {
+  const { m } = useI18n();
+
   return (
     <main className="error-page">
       <div className="card error-card">
         <span className="empty-emoji" aria-hidden="true">
           🌱
         </span>
-        <h1>Something went sideways</h1>
-        <p>
-          We could not load this page. If this is a fresh install, make sure the
-          Supabase URL and service role key are configured.
-        </p>
+        <h1>{m.errors.pageTitle}</h1>
+        <p>{m.errors.pageBody}</p>
         <div className="error-actions">
           <button className="btn primary" onClick={reset}>
-            Try again
+            {m.errors.tryAgain}
           </button>
           <Link className="btn ghost" href="/dashboard">
-            Back to overview
+            {m.errors.backOverview}
           </Link>
         </div>
       </div>
