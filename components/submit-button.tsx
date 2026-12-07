@@ -1,10 +1,11 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { useI18n } from "./i18n-provider";
 
 export function SubmitButton({
   children,
-  pendingText = "Saving…",
+  pendingText,
   className = "btn primary",
   title,
 }: {
@@ -14,11 +15,12 @@ export function SubmitButton({
   title?: string;
 }) {
   const { pending } = useFormStatus();
+  const { m } = useI18n();
 
   return (
     <button className={className} type="submit" disabled={pending} title={title}>
       {pending && <span className="spinner" aria-hidden="true" />}
-      {pending ? pendingText : children}
+      {pending ? (pendingText ?? m.common.saving) : children}
     </button>
   );
 }
