@@ -9,6 +9,8 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { cleanPassword, normalizeName } from "@/lib/validation";
+import { getMessages } from "@/lib/i18n";
+import { getLocale } from "@/lib/preferences";
 
 export type AuthState = { error: string } | null;
 
@@ -16,11 +18,12 @@ export async function loginAction(
   _previous: AuthState,
   formData: FormData
 ): Promise<AuthState> {
+  const messages = getMessages(await getLocale());
   const identity = normalizeName(formData.get("name"));
   const password = String(formData.get("password") ?? "");
 
   if (!identity || !password) {
-    return { error: "Enter your name and password." };
+    return { error: messages.auth.errors.enterBoth };
   }
 
   const { data: user, error } = await db()
@@ -30,16 +33,16 @@ export async function loginAction(
     .maybeSingle();
 
   if (error) {
-    return { error: "Could not sign in right now. Please try again." };
+    return { error: messages.auth.errors.generic };
   }
 
   if (!user) {
-    return { error: "Name or password is incorrect." };
+    return { error: messages.auth.errors.credentials };
   }
 
   const valid = await verifyPassword(password, user.password_hash);
   if (!valid) {
-    return { error: "Name or password is incorrect." };
+    return { error: messages.auth.errors.credentials };
   }
 
   await createSession(user.id);
@@ -50,15 +53,16 @@ export async function registerAction(
   _previous: AuthState,
   formData: FormData
 ): Promise<AuthState> {
+  const messages = getMessages(await getLocale());
   const identity = normalizeName(formData.get("name"));
   const password = cleanPassword(formData.get("password"));
 
   if (!identity) {
-    return { error: "Your name must be between 2 and 40 characters." };
+    return { error: messages.auth.errors.nameLength };
   }
 
   if (!password) {
-    return { error: "Your password must be between 8 and 72 characters." };
+    return { error: messages.auth.errors.passwordLength };
   }
 
   const { count, error: countError } = await db()
@@ -66,7 +70,7 @@ export async function registerAction(
     .select("id", { count: "exact", head: true });
 
   if (countError) {
-    return { error: "Could not create your account right now." };
+    return { error: messages.auth.errors.createFailed };
   }
 
   const passwordHash = await hashPassword(password);
@@ -84,9 +88,9 @@ export async function registerAction(
 
   if (insertError || !created) {
     if (insertError?.code === "23505") {
-      return { error: "That name is already taken." };
+      return { error: messages.auth.errors.nameTaken };
     }
-    return { error: "Could not create your account right now." };
+    return { error: messages.auth.errors.createFailed };
   }
 
   await createSession(created.id);
