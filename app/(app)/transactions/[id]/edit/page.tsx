@@ -4,14 +4,19 @@ import { TransactionForm } from "@/components/transaction-form";
 import { requireUser } from "@/lib/auth";
 import { getMonthById, getTransaction } from "@/lib/data";
 import { formatMonth } from "@/lib/format";
+import { interpolate } from "@/lib/i18n";
+import { getI18n } from "@/lib/preferences";
 
 export default async function EditTransactionPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
-  const { id } = await params;
+  const [{ locale, m }, user, { id }] = await Promise.all([
+    getI18n(),
+    requireUser(),
+    params,
+  ]);
   const transaction = await getTransaction(user.id, id);
 
   if (!transaction) notFound();
@@ -23,15 +28,17 @@ export default async function EditTransactionPage({
     <div className="page page-narrow">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Edit expense</p>
-          <h1>Adjust the details</h1>
+          <p className="eyebrow">{m.expense.editEyebrow}</p>
+          <h1>{m.expense.editTitle}</h1>
           <p className="page-sub">
-            Counted against {formatMonth(month.month)}.
+            {interpolate(m.expense.editSubtitle, {
+              month: formatMonth(month.month, "long", locale),
+            })}
           </p>
         </div>
         <div className="head-actions">
           <Link className="btn ghost" href={`/transactions?month=${month.month}`}>
-            Cancel
+            {m.common.cancel}
           </Link>
         </div>
       </header>
