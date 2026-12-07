@@ -1,4 +1,7 @@
+"use client";
+
 import { setSalaryAction } from "@/app/actions/budget";
+import { useI18n } from "./i18n-provider";
 import { SubmitButton } from "./submit-button";
 
 export function MonthForm({
@@ -16,19 +19,21 @@ export function MonthForm({
   currency: string;
   submitLabel: string;
 }) {
+  const { m } = useI18n();
+
   return (
     <form action={setSalaryAction} className="form">
       {mode === "edit" ? (
         <input type="hidden" name="month" value={month} />
       ) : (
         <label className="field">
-          <span>Month</span>
+          <span>{m.dashboard.month}</span>
           <input type="month" name="month" required defaultValue={month} />
         </label>
       )}
 
       <label className="field">
-        <span>Net monthly salary</span>
+        <span>{m.dashboard.netSalary}</span>
         <span className="money-field">
           <span className="money-prefix">{currency === "USD" ? "$" : currency}</span>
           <input
@@ -45,19 +50,17 @@ export function MonthForm({
       </label>
 
       <label className="field">
-        <span>Notes (optional)</span>
+        <span>{m.expense.notes}</span>
         <input
           type="text"
           name="notes"
           maxLength={400}
           defaultValue={notes ?? ""}
-          placeholder="e.g. Net pay after tax"
+          placeholder={m.dashboard.salaryPlaceholder}
         />
       </label>
 
-      <SubmitButton pendingText="Saving plan…" className="btn primary full">
-        {submitLabel}
-      </SubmitButton>
+      <SubmitButton className="btn primary full">{submitLabel}</SubmitButton>
     </form>
   );
 }
