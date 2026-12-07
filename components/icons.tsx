@@ -115,6 +115,117 @@ export function EyeOffIcon({ className }: IconProps) {
   );
 }
 
+export function CalendarIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M8 3v4M16 3v4M3.5 9.5h17" />
+    </svg>
+  );
+}
+
+export function ClockIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 1.8" />
+    </svg>
+  );
+}
+
+export function ActivityIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M3 12h3.5l2.2-6 4.4 12 2.2-6H21" />
+    </svg>
+  );
+}
+
+export function CoinsIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <ellipse cx="9" cy="7" rx="5.5" ry="2.8" />
+      <path d="M3.5 7v5c0 1.5 2.5 2.8 5.5 2.8s5.5-1.3 5.5-2.8V7" />
+      <path d="M3.5 12v4c0 1.5 2.5 2.8 5.5 2.8 1.2 0 2.3-.2 3.3-.5" />
+      <ellipse cx="16" cy="15" rx="4.5" ry="2.4" />
+      <path d="M11.5 15v3.5c0 1.3 2 2.4 4.5 2.4s4.5-1.1 4.5-2.4V15" />
+    </svg>
+  );
+}
+
+export function TargetIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="1" />
+    </svg>
+  );
+}
+
+export function BellIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M18 8.5a6 6 0 0 0-12 0c0 5-2 6.5-2 6.5h16s-2-1.5-2-6.5Z" />
+      <path d="M10.3 18.5a1.8 1.8 0 0 0 3.4 0" />
+    </svg>
+  );
+}
+
+export function GlobeIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.2 2.3 3.3 5.2 3.3 8.5s-1.1 6.2-3.3 8.5c-2.2-2.3-3.3-5.2-3.3-8.5S9.8 5.8 12 3.5Z" />
+    </svg>
+  );
+}
+
+export function PaletteIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.7 0 2.1-1.2 1.3-2.2-.8-1-.1-2.3 1.3-2.3h1.6c2.3 0 4.3-1.8 4.3-4.3C20.5 6.7 16.8 3.5 12 3.5Z" />
+      <circle cx="7.3" cy="10.2" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="6.9" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="6.9" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="16.8" cy="10.2" r=".9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 6.8" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+export function CloseIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </svg>
+  );
+}
+
 export function WalletIcon({ className }: IconProps) {
   return (
     <svg {...base} className={className} aria-hidden="true">
