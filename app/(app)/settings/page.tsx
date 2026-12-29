@@ -7,6 +7,7 @@ import {
 import { Flash } from "@/components/flash";
 import { PasswordField } from "@/components/password-field";
 import { SubmitButton } from "@/components/submit-button";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES, formatJoinDate, initials } from "@/lib/format";
 import { errorMessage, okMessage } from "@/lib/flash";
@@ -69,16 +70,18 @@ export default async function SettingsPage({
               />
             </label>
 
-            <label className="field">
+            <div className="field">
               <span>{m.settings.currency}</span>
-              <select name="currency" defaultValue={user.currency}>
-                {CURRENCIES.map((currency) => (
-                  <option key={currency} value={currency}>
-                    {currency}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SelectDropdown
+                name="currency"
+                defaultValue={user.currency}
+                ariaLabel={m.settings.currency}
+                options={CURRENCIES.map((currency) => ({
+                  value: currency,
+                  label: currency,
+                }))}
+              />
+            </div>
 
             <p className="field-hint">{m.settings.currencyHint}</p>
 
