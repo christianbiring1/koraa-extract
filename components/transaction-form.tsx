@@ -1,3 +1,5 @@
+"use client";
+
 import {
   addTransactionAction,
   updateTransactionAction,
@@ -8,6 +10,7 @@ import { useI18n } from "./i18n-provider";
 import type { EditableTransaction } from "@/lib/data";
 import type { Currency } from "@/lib/format";
 import { PAID_WITH_OPTIONS } from "@/lib/validation";
+import { SelectDropdown } from "./select-dropdown";
 import { SubmitButton } from "./submit-button";
 
 export function TransactionForm({
@@ -68,27 +71,22 @@ export function TransactionForm({
           </span>
         </label>
 
-        <label className="field">
+        <div className="field">
           <span>{m.expense.category}</span>
-          <select
+          <SelectDropdown
             name="subcategory"
-            required
             defaultValue={transaction?.subcategory ?? ""}
-          >
-            <option value="" disabled>
-              {m.expense.chooseCategory}
-            </option>
-            {BUCKETS.map((bucket) => (
-              <optgroup key={bucket.key} label={m.buckets[bucket.key]}>
-                {categoriesForBucket(bucket.key).map((category) => (
-                  <option key={category.key} value={category.key}>
-                    {category.emoji} {categoryLabel(m, category.key, category.name)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+            placeholder={m.expense.chooseCategory}
+            ariaLabel={m.expense.category}
+            groups={BUCKETS.map((bucket) => ({
+              label: m.buckets[bucket.key],
+              options: categoriesForBucket(bucket.key).map((category) => ({
+                value: category.key,
+                label: `${category.emoji} ${categoryLabel(m, category.key, category.name)}`,
+              })),
+            }))}
+          />
+        </div>
 
         {!compact && (
           <>
@@ -102,17 +100,21 @@ export function TransactionForm({
               />
             </label>
 
-            <label className="field">
+            <div className="field">
               <span>{m.expense.paidWith}</span>
-              <select name="paid_with" defaultValue={transaction?.paid_with ?? ""}>
-                <option value="">{m.paidWith.none}</option>
-                {PAID_WITH_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {m.paidWith[option]}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SelectDropdown
+                name="paid_with"
+                defaultValue={transaction?.paid_with ?? ""}
+                ariaLabel={m.expense.paidWith}
+                options={[
+                  { value: "", label: m.paidWith.none },
+                  ...PAID_WITH_OPTIONS.map((option) => ({
+                    value: option,
+                    label: m.paidWith[option],
+                  })),
+                ]}
+              />
+            </div>
 
             <label className="field field-wide">
               <span>{m.expense.notes}</span>
