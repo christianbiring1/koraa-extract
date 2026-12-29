@@ -33,6 +33,10 @@ are never converted.
   totals
 - 14 category progress lines with green / amber / red status
 - Add expenses in a quick dialog, then edit or delete them
+- Borrow from a month’s saving plan when the allocated budget is exceeded,
+  recorded as a borrowed expense and deducted from savings
+- Repay borrowed savings from a dedicated Savings section, with Monday
+  reminders for unpaid borrowings once the next month is recorded
 - English and French interface with a top-right language switcher
 - Light, dark, and system themes from the account menu
 - Notification bell and account settings menu
@@ -59,10 +63,11 @@ are never converted.
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor**, paste and run [`supabase.sql`](./supabase.sql).
 
-   This creates `users`, `sessions`, `months`, and `transactions`, enables RLS
-   with no public policies, and removes the old visit-tracker tables. It also
-   creates the performance indexes used by the transaction table. Re-running
-   this file is safe and does not erase your budget data.
+   This creates `users`, `sessions`, `months`, `transactions`, and
+   `savings_repayments`, enables RLS with no public policies, and removes the
+   old visit-tracker tables. It also creates the performance indexes used by
+   the transaction table. Re-running this file is safe and does not erase your
+   budget data.
 3. Open **Project Settings → API** and copy:
    - **Project URL**
    - **service_role** secret key (click reveal). This key is for the server only.
