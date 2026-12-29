@@ -1,13 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { AppNotification } from "@/lib/notifications";
 import { useI18n } from "./i18n-provider";
 import { BellIcon } from "./icons";
 
-export function NotificationBell() {
+export function NotificationBell({
+  notifications,
+}: {
+  notifications: AppNotification[];
+}) {
   const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const hasNotifications = notifications.length > 0;
 
   useEffect(() => {
     if (!open) return;
@@ -37,15 +44,53 @@ export function NotificationBell() {
         onClick={() => setOpen((current) => !current)}
       >
         <BellIcon />
+        {hasNotifications && (
+          <span className="notification-count" aria-hidden="true">
+            {notifications.length}
+          </span>
+        )}
       </button>
 
       {open && (
-        <div className="utility-popover notification-popover" role="status">
-          <span className="notification-dot" aria-hidden="true" />
-          <div>
-            <strong>{m.utility.noNotificationsTitle}</strong>
-            <p>{m.utility.noNotificationsBody}</p>
-          </div>
+        <div
+          className={`utility-popover notification-popover ${
+            hasNotifications ? "has-items" : ""
+          }`}
+          role="status"
+        >
+          {hasNotifications ? (
+            <div className="notification-list">
+              {notifications.map((notification) => (
+                <Link
+                  key={notification.id}
+                  className="notification-item"
+                  href={notification.href}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="notification-dot" aria-hidden="true" />
+                  <span>
+                    <strong>{notification.title}</strong>
+                    <p>{notification.body}</p>
+                  </span>
+                </Link>
+              ))}
+              <Link
+                className="notification-footer-link"
+                href="/savings"
+                onClick={() => setOpen(false)}
+              >
+                {m.notifications.viewRepayments}
+              </Link>
+            </div>
+          ) : (
+            <>
+              <span className="notification-dot" aria-hidden="true" />
+              <div>
+                <strong>{m.utility.noNotificationsTitle}</strong>
+                <p>{m.utility.noNotificationsBody}</p>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
