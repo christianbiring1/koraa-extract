@@ -4,6 +4,7 @@ import { AddExpenseButton } from "@/components/add-expense-dialog";
 import { Flash } from "@/components/flash";
 import { MonthForm } from "@/components/month-form";
 import { MonthSelect } from "@/components/month-select";
+import { SavingsBorrowForm } from "@/components/savings-borrow-form";
 import { StatusPill } from "@/components/status-pill";
 import {
   ActivityIcon,
@@ -13,26 +14,37 @@ import {
   CoinsIcon,
   PlusIcon,
   ReceiptIcon,
+  SavingsIcon,
   TargetIcon,
   WalletIcon,
 } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import {
+  BORROWED_CATEGORY,
   BUCKETS,
   buildMonthSummary,
   CATEGORY_BY_KEY,
   rateLabel,
 } from "@/lib/budget";
-import { listMonths, listTransactions } from "@/lib/data";
+import {
+  listMonths,
+  listSavingsBorrowings,
+  listTransactions,
+} from "@/lib/data";
 import { errorMessage, okMessage } from "@/lib/flash";
 import { categoryLabel, interpolate } from "@/lib/i18n";
-import { getI18n } from "@/lib/preferences";
+import {
+  buildSavingsNotifications,
+  deriveSavingsReminders,
+} from "@/lib/notifications";
+import { getI18n, getRememberedMonth } from "@/lib/preferences";
 import {
   currentMonthKey,
   formatMoney,
   formatMonth,
   formatShortDate,
   monthPace,
+  resolveSelectedMonth,
   todayISO,
 } from "@/lib/format";
 
@@ -90,28 +102,51 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<DashboardParams>;
 }) {
-  const [{ locale, m }, user, params] = await Promise.all([
+  const [{ locale, m }, user, params, rememberedMonth] = await Promise.all([
     getI18n(),
     requireUser(),
     searchParams,
+    getRememberedMonth(),
   ]);
 
   const months = await listMonths(user.id);
-  const selected =
-    months.find((option) => option.month === params.month) ?? months[0] ?? null;
+  const selected = resolveSelectedMonth(
+    months,
+    params.month,
+    rememberedMonth
+  );
   const month = selected?.month ?? null;
   const monthData = selected;
-  const transactions = monthData
-    ? await listTransactions(user.id, monthData.id)
-    : [];
+  const [transactions, savingsBorrowings] = monthData
+    ? await Promise.all([
+        listTransactions(user.id, monthData.id),
+        listSavingsBorrowings(user.id),
+      ])
+    : [[], []];
+  const repaidForMonth = monthData
+    ? savingsBorrowings
+        .filter((borrowing) => borrowing.month_id === monthData.id)
+        .reduce((sum, borrowing) => sum + borrowing.repaid, 0)
+    : 0;
   const summary = monthData
-    ? buildMonthSummary(monthData.salary, transactions)
+    ? buildMonthSummary(monthData.salary, transactions, {
+        repaid: repaidForMonth,
+      })
     : null;
+  const currency = user.currency;
+  const reminders = monthData
+    ? deriveSavingsReminders(months, savingsBorrowings)
+    : [];
+  const reminderNotifications = buildSavingsNotifications(
+    reminders,
+    m,
+    locale,
+    currency
+  );
   const showNewMonth = Boolean(monthData) && params.new === "1";
   const ok = okMessage(params.ok, m);
   const error = errorMessage(params.error, m);
   const firstName = user.name.split(" ")[0];
-  const currency = user.currency;
 
   const activeBucket = BUCKETS.find((bucket) => bucket.key === params.bucket);
   const visibleBuckets = activeBucket ? [activeBucket] : BUCKETS;
@@ -167,6 +202,20 @@ export default async function DashboardPage({
 
       {ok && <Flash>{ok}</Flash>}
       {error && <Flash tone="error">{error}</Flash>}
+
+      {reminderNotifications.map((notification) => (
+        <div className="flash error" key={notification.id} role="alert">
+          <span className="flash-symbol" aria-hidden="true">
+            !
+          </span>
+          <span>
+            <strong>{notification.title}</strong> — {notification.body}{" "}
+            <Link className="text-link inline-link" href={notification.href}>
+              {m.savings.repayLink}
+            </Link>
+          </span>
+        </div>
+      ))}
 
       {!monthData && (
         <>
@@ -321,6 +370,22 @@ export default async function DashboardPage({
               icon={<ReceiptIcon />}
             />
             <KpiCard
+              label={m.dashboard.kpiBorrowed}
+              value={formatMoney(summary.savingsOutstanding, currency, locale)}
+              caption={
+                summary.savingsOutstanding > 0
+                  ? interpolate(m.dashboard.kpiBorrowedLeft, {
+                      amount: formatMoney(
+                        summary.savingsBorrowedRemaining,
+                        currency,
+                        locale
+                      ),
+                    })
+                  : m.dashboard.kpiBorrowedNone
+              }
+              icon={<SavingsIcon />}
+            />
+            <KpiCard
               label={
                 summary.totalRemaining < 0
                   ? m.dashboard.kpiOver
@@ -343,11 +408,47 @@ export default async function DashboardPage({
             <KpiCard
               label={m.dashboard.kpiSavings}
               value={formatMoney(summary.savingsPlan, currency, locale)}
-              caption={m.dashboard.kpiSavingsCaption}
+              caption={
+                summary.savingsOutstanding > 0
+                  ? interpolate(m.dashboard.kpiSavingsCaptionBorrowed, {
+                      amount: formatMoney(
+                        summary.savingsOutstanding,
+                        currency,
+                        locale
+                      ),
+                    })
+                  : m.dashboard.kpiSavingsCaption
+              }
               icon={<TargetIcon />}
               tone="green"
             />
           </section>
+
+          {summary.budgetExceeded &&
+            summary.savingsAvailable > 0 &&
+            summary.savingsBorrowedRemaining <= 0 && (
+              <section className="card borrow-bar">
+                <div className="borrow-bar-copy">
+                  <strong>{m.savings.borrowTitle}</strong>
+                  <span>
+                    {interpolate(m.savings.borrowUpTo, {
+                      amount: formatMoney(
+                        summary.savingsAvailable,
+                        currency,
+                        locale
+                      ),
+                    })}
+                  </span>
+                </div>
+                <SavingsBorrowForm
+                  month={monthData.month}
+                  currency={currency}
+                  max={summary.savingsAvailable}
+                  after="dashboard"
+                  minimal
+                />
+              </section>
+            )}
 
           {summary.salary === 0 && (
             <div className="flash error">
@@ -510,81 +611,166 @@ export default async function DashboardPage({
                           </span>
                         </div>
 
-                        {categories.map((category) => (
-                          <div className="cat-row" key={category.key}>
-                            <span className="cat-emoji" aria-hidden="true">
-                              {category.emoji}
-                            </span>
+                        {categories.map((category) => {
+                          const hasBorrowed =
+                            category.borrowed > 0 && category.overBy > 0;
+                          const allocatedWidth =
+                            hasBorrowed && category.spent > 0
+                              ? Math.min(
+                                  100,
+                                  (Math.min(
+                                    category.allocated,
+                                    category.spent
+                                  ) /
+                                    category.spent) *
+                                    100
+                                )
+                              : 0;
+                          const borrowedWidth =
+                            hasBorrowed && category.spent > 0
+                              ? (category.borrowed / category.spent) * 100
+                              : 0;
+                          const uncoveredWidth =
+                            hasBorrowed && category.spent > 0
+                              ? Math.max(
+                                  0,
+                                  100 - allocatedWidth - borrowedWidth
+                                )
+                              : 0;
+                          const borrowedLabel = interpolate(
+                            m.savings.catBorrowed,
+                            {
+                              amount: formatMoney(
+                                category.borrowed,
+                                currency,
+                                locale
+                              ),
+                            }
+                          );
 
-                            <div className="cat-main">
-                              <div className="cat-title">
-                                <strong>{categoryLabel(m, category.key, category.name)}</strong>
+                          return (
+                            <div className="cat-row" key={category.key}>
+                              <span className="cat-emoji" aria-hidden="true">
+                                {category.emoji}
+                              </span>
+
+                              <div className="cat-main">
+                                <div className="cat-title">
+                                  <strong>
+                                    {categoryLabel(
+                                      m,
+                                      category.key,
+                                      category.name
+                                    )}
+                                  </strong>
+                                  <span>
+                                    {rateLabel(category.rate)} ·{" "}
+                                    {category.suggested}
+                                  </span>
+                                </div>
+                                {hasBorrowed ? (
+                                  <div
+                                    className="bar sm stacked"
+                                    role="progressbar"
+                                    aria-label={`${categoryLabel(m, category.key, category.name)} — ${m.dashboard.kpiSpent}, ${borrowedLabel}`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={100}
+                                  >
+                                    <span
+                                      className="seg-allocated"
+                                      style={{
+                                        width: `${Math.max(
+                                          0,
+                                          allocatedWidth
+                                        )}%`,
+                                      }}
+                                    />
+                                    <span
+                                      className="seg-borrowed"
+                                      style={{
+                                        width: `${Math.max(
+                                          0,
+                                          borrowedWidth
+                                        )}%`,
+                                      }}
+                                    />
+                                    {uncoveredWidth > 0 && (
+                                      <span
+                                        className="seg-over"
+                                        style={{ width: `${uncoveredWidth}%` }}
+                                      />
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div
+                                    className={`bar sm ${category.status}`}
+                                    role="progressbar"
+                                    aria-label={`${categoryLabel(m, category.key, category.name)} — ${m.dashboard.kpiSpent}`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={Math.min(
+                                      100,
+                                      Math.round(category.progress)
+                                    )}
+                                  >
+                                    <span
+                                      style={{
+                                        width: `${Math.min(
+                                          100,
+                                          Math.max(0, category.progress)
+                                        )}%`,
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="cat-money">
+                                <strong>
+                                  {formatMoney(
+                                    category.spent,
+                                    currency,
+                                    locale
+                                  )}
+                                </strong>
                                 <span>
-                                  {rateLabel(category.rate)} ·{" "}
-                                  {category.suggested}
+                                  {m.common.of}{" "}
+                                  {formatMoney(
+                                    category.allocated,
+                                    currency,
+                                    locale
+                                  )}
+                                </span>
+                                {hasBorrowed && (
+                                  <span className="cat-borrowed">
+                                    {borrowedLabel}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="cat-side">
+                                {category.spent > 0 && (
+                                  <StatusPill status={category.status} />
+                                )}
+                                <span
+                                  className={
+                                    category.remaining < 0 ? "negative" : ""
+                                  }
+                                >
+                                  {category.remaining < 0
+                                    ? m.common.over
+                                    : m.common.left}{" "}
+                                  {formatMoney(
+                                    Math.abs(category.remaining),
+                                    currency,
+                                    locale
+                                  )}
                                 </span>
                               </div>
-                              <div
-                                className={`bar sm ${category.status}`}
-                                role="progressbar"
-                                aria-label={`${categoryLabel(m, category.key, category.name)} — ${m.dashboard.kpiSpent}`}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={Math.min(
-                                  100,
-                                  Math.round(category.progress)
-                                )}
-                              >
-                                <span
-                                  style={{
-                                    width: `${Math.min(
-                                      100,
-                                      Math.max(0, category.progress)
-                                    )}%`,
-                                  }}
-                                />
-                              </div>
                             </div>
-
-                            <div className="cat-money">
-                              <strong>
-                                {formatMoney(
-                                  category.spent,
-                                  currency,
-                                  locale
-                                )}
-                              </strong>
-                              <span>
-                                {m.common.of}{" "}
-                                {formatMoney(
-                                  category.allocated,
-                                  currency,
-                                  locale
-                                )}
-                              </span>
-                            </div>
-
-                            <div className="cat-side">
-                              {category.spent > 0 && (
-                                <StatusPill status={category.status} />
-                              )}
-                              <span
-                                className={
-                                  category.remaining < 0 ? "negative" : ""
-                                }
-                              >
-                                {category.remaining < 0
-                                  ? m.common.over
-                                  : m.common.left}{" "}
-                                {formatMoney(
-                                  Math.abs(category.remaining),
-                                  currency,
-                                  locale
-                                )}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     );
                   })}
@@ -654,22 +840,33 @@ export default async function DashboardPage({
 
                   <ul className="mini-tx-list">
                     {recentTransactions.map((transaction) => {
-                      const category = CATEGORY_BY_KEY.get(
-                        transaction.subcategory
-                      );
+                      const borrowed =
+                        transaction.subcategory === BORROWED_CATEGORY;
+                      const category = borrowed
+                        ? null
+                        : CATEGORY_BY_KEY.get(transaction.subcategory);
+                      const categoryText = borrowed
+                        ? categoryLabel(
+                            m,
+                            BORROWED_CATEGORY,
+                            m.categories.borrowed
+                          )
+                        : category
+                          ? categoryLabel(m, category.key, category.name)
+                          : transaction.subcategory;
 
                       return (
                         <li key={transaction.id}>
                           <span className="mini-tx-icon" aria-hidden="true">
-                            {category?.emoji ?? "🧾"}
+                            {borrowed ? "🪙" : category?.emoji ?? "🧾"}
                           </span>
                           <div>
-                            <strong>{transaction.name}</strong>
+                            <strong>
+                              {borrowed ? m.categories.borrowed : transaction.name}
+                            </strong>
                             <span>
                               {formatShortDate(transaction.date, locale)} ·{" "}
-                              {category
-                                ? categoryLabel(m, category.key, category.name)
-                                : transaction.subcategory}
+                              {categoryText}
                             </span>
                           </div>
                           <span className="mini-tx-amount">

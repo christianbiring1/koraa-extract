@@ -24,6 +24,8 @@ export type CategorySummary = Category & {
   remaining: number;
   progress: number;
   status: CategoryStatus;
+  overBy: number;
+  borrowed: number;
 };
 
 export type BucketSummary = Bucket & {
@@ -39,9 +41,25 @@ export type MonthSummary = {
   totalRemaining: number;
   progress: number;
   savingsPlan: number;
+  savingsAllocated: number;
+  savingsBorrowed: number;
+  savingsRepaid: number;
+  savingsOutstanding: number;
+  savingsAvailable: number;
+  savingsBorrowedRemaining: number;
+  spendingBudget: number;
+  spendingSpent: number;
+  budgetExceeded: boolean;
+  budgetOverBy: number;
   buckets: BucketSummary[];
   categories: CategorySummary[];
 };
+
+export const BORROWED_CATEGORY = "borrowed";
+
+export function isBorrowedCategory(subcategory: string): boolean {
+  return subcategory === BORROWED_CATEGORY;
+}
 
 export const BUCKETS: Bucket[] = [
   { key: "essentials", name: "Essentials", rate: 51, icon: "🛒" },
@@ -88,11 +106,18 @@ function round2(value: number): number {
 
 export function buildMonthSummary(
   salary: number,
-  transactions: { amount: number; subcategory: string }[]
+  transactions: { amount: number; subcategory: string }[],
+  options: { repaid?: number } = {}
 ): MonthSummary {
   const spentByCategory = new Map<string, number>();
+  let savingsBorrowed = 0;
 
   for (const transaction of transactions) {
+    if (isBorrowedCategory(transaction.subcategory)) {
+      savingsBorrowed = round2(savingsBorrowed + transaction.amount);
+      continue;
+    }
+
     spentByCategory.set(
       transaction.subcategory,
       round2(
@@ -116,8 +141,84 @@ export function buildMonthSummary(
       remaining,
       progress,
       status,
+      overBy: round2(Math.max(0, spent - allocated)),
+      borrowed: 0,
     };
   });
+
+  const overCategories = categories.filter((category) => category.overBy > 0);
+  const totalOverBy = round2(
+    overCategories.reduce((sum, category) => sum + category.overBy, 0)
+  );
+
+  if (savingsBorrowed > 0 && totalOverBy > 0) {
+    if (savingsBorrowed >= totalOverBy) {
+      for (const category of overCategories) {
+        category.borrowed = category.overBy;
+      }
+    } else {
+      const poolCents = Math.round(savingsBorrowed * 100);
+      const totalOverCents = Math.round(totalOverBy * 100);
+      const shares = new Map<string, number>();
+      let usedCents = 0;
+
+      for (const category of overCategories) {
+        const overCents = Math.round(category.overBy * 100);
+        const share = Math.min(
+          overCents,
+          Math.floor((overCents * poolCents) / totalOverCents)
+        );
+        shares.set(category.key, share);
+        usedCents += share;
+      }
+
+      let remainder = poolCents - usedCents;
+      const ordered = [...overCategories].sort(
+        (a, b) => b.overBy - a.overBy
+      );
+      let guard = 0;
+      let index = 0;
+
+      while (remainder > 0 && ordered.length > 0 && guard < 200000) {
+        const category = ordered[index % ordered.length];
+        const overCents = Math.round(category.overBy * 100);
+        const current = shares.get(category.key) ?? 0;
+        if (current < overCents) {
+          shares.set(category.key, current + 1);
+          remainder -= 1;
+        }
+        index += 1;
+        guard += 1;
+      }
+
+      for (const category of overCategories) {
+        category.borrowed = round2((shares.get(category.key) ?? 0) / 100);
+      }
+    }
+  }
+
+  const savingsBorrowedUsed = round2(
+    categories.reduce((sum, category) => sum + category.borrowed, 0)
+  );
+
+  const savingsCategories = categories.filter(
+    (category) => category.bucket === "savings"
+  );
+  const savingsAllocated = round2(
+    savingsCategories.reduce((sum, category) => sum + category.allocated, 0)
+  );
+  const savingsCategorySpent = round2(
+    savingsCategories.reduce((sum, category) => sum + category.spent, 0)
+  );
+  const savingsRepaid = round2(
+    Math.min(savingsBorrowed, Math.max(0, options.repaid ?? 0))
+  );
+  const savingsOutstanding = round2(
+    Math.max(0, savingsBorrowed - savingsRepaid)
+  );
+  const savingsAvailable = round2(
+    Math.max(0, savingsAllocated - savingsOutstanding)
+  );
 
   const buckets: BucketSummary[] = BUCKETS.map((bucket) => {
     const bucketCategories = categories.filter(
@@ -138,9 +239,23 @@ export function buildMonthSummary(
   const totalSpent = round2(
     categories.reduce((sum, category) => sum + category.spent, 0)
   );
-  const totalRemaining = round2(salary - totalSpent);
+  const totalRemaining = round2(salary + savingsOutstanding - totalSpent);
   const progress = salary > 0 ? (totalSpent / salary) * 100 : totalSpent > 0 ? 100 : 0;
-  const savingsPlan = buckets.find((bucket) => bucket.key === "savings")?.allocated ?? 0;
+  const savingsPlan = round2(Math.max(0, savingsAllocated - savingsOutstanding));
+  const savingsBorrowedRemaining = round2(
+    Math.max(0, savingsOutstanding - savingsBorrowedUsed)
+  );
+  const spendingCategories = categories.filter(
+    (category) => category.bucket !== "savings"
+  );
+  const spendingBudget = round2(
+    spendingCategories.reduce((sum, category) => sum + category.allocated, 0)
+  );
+  const spendingSpent = round2(
+    spendingCategories.reduce((sum, category) => sum + category.spent, 0)
+  );
+  const budgetOverBy = round2(Math.max(0, spendingSpent - spendingBudget));
+  const budgetExceeded = budgetOverBy > 0;
 
   return {
     salary,
@@ -148,6 +263,16 @@ export function buildMonthSummary(
     totalRemaining,
     progress,
     savingsPlan,
+    savingsAllocated,
+    savingsBorrowed,
+    savingsRepaid,
+    savingsOutstanding,
+    savingsAvailable,
+    savingsBorrowedRemaining,
+    spendingBudget,
+    spendingSpent,
+    budgetExceeded,
+    budgetOverBy,
     buckets,
     categories,
   };

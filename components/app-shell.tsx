@@ -4,11 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BUCKETS } from "@/lib/budget";
+import type { AppNotification } from "@/lib/notifications";
 import type { Theme } from "@/lib/theme";
 import {
   HomeIcon,
   PlusIcon,
   ReceiptIcon,
+  SavingsIcon,
   SettingsIcon,
   UsersIcon,
 } from "./icons";
@@ -24,12 +26,13 @@ type ShellUser = {
 
 type NavItem = {
   href: string;
-  labelKey: "overview" | "transactions" | "settings" | "accounts";
+  labelKey: "overview" | "savings" | "transactions" | "settings" | "accounts";
   icon: typeof HomeIcon;
 };
 
 const baseNav: NavItem[] = [
   { href: "/dashboard", labelKey: "overview", icon: HomeIcon },
+  { href: "/savings", labelKey: "savings", icon: SavingsIcon },
   { href: "/transactions", labelKey: "transactions", icon: ReceiptIcon },
   { href: "/settings", labelKey: "settings", icon: SettingsIcon },
 ];
@@ -37,10 +40,12 @@ const baseNav: NavItem[] = [
 export function AppShell({
   user,
   theme,
+  notifications,
   children,
 }: {
   user: ShellUser;
   theme: Theme;
+  notifications: AppNotification[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -124,7 +129,7 @@ export function AppShell({
         <div className="mobile-bar-top">
           <Logo />
           <div className="mobile-utility">
-            <TopBarActions />
+            <TopBarActions notifications={notifications} />
             <UserMenu
               name={user.name}
               isAdmin={user.is_admin}
@@ -137,7 +142,7 @@ export function AppShell({
 
       <main className="app-main">
         <div className="app-topbar">
-          <TopBarActions />
+          <TopBarActions notifications={notifications} />
         </div>
         {children}
       </main>

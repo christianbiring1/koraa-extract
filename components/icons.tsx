@@ -226,6 +226,17 @@ export function SearchIcon({ className }: IconProps) {
   );
 }
 
+export function SavingsIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M5.2 10.8A6.3 6.3 0 0 1 11.4 5h1.2a6.3 6.3 0 0 1 6.2 5.8V15a3 3 0 0 1-3 3h-1v2h-3v-2H9.6a4.4 4.4 0 0 1-4.4-4.4v-2.8Z" />
+      <path d="M5.9 9H4a1.5 1.5 0 0 0 0 3h1" />
+      <path d="M17.5 8.4c1 .4 1.8 1.2 2.3 2.2" />
+      <circle cx="15.2" cy="10.8" r=".8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function WalletIcon({ className }: IconProps) {
   return (
     <svg {...base} className={className} aria-hidden="true">

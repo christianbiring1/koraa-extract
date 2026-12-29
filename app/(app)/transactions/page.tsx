@@ -3,10 +3,21 @@ import { deleteTransactionAction } from "@/app/actions/budget";
 import { AddExpenseButton } from "@/components/add-expense-dialog";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { Flash } from "@/components/flash";
-import { PencilIcon, SearchIcon, TrashIcon } from "@/components/icons";
+import {
+  ActivityIcon,
+  CoinsIcon,
+  PencilIcon,
+  ReceiptIcon,
+  SearchIcon,
+  TrashIcon,
+  WalletIcon,
+} from "@/components/icons";
 import { MonthSelect } from "@/components/month-select";
+import { PageSizeSelect } from "@/components/page-size-select";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { requireUser } from "@/lib/auth";
 import {
+  BORROWED_CATEGORY,
   BUCKETS,
   buildMonthSummary,
   categoriesForBucket,
@@ -15,17 +26,19 @@ import {
 import {
   listMonthSpend,
   listMonths,
+  listSavingsBorrowings,
   queryTransactions,
   type SortDirection,
   type TransactionSort,
 } from "@/lib/data";
 import { errorMessage, okMessage } from "@/lib/flash";
 import { categoryLabel, interpolate } from "@/lib/i18n";
-import { getI18n } from "@/lib/preferences";
+import { getI18n, getRememberedMonth } from "@/lib/preferences";
 import {
   formatMonth,
   formatMoney,
   formatShortDate,
+  resolveSelectedMonth,
   todayISO,
 } from "@/lib/format";
 import { PAID_WITH_OPTIONS } from "@/lib/validation";
@@ -33,6 +46,7 @@ import { PAID_WITH_OPTIONS } from "@/lib/validation";
 type TransactionsParams = {
   month?: string;
   page?: string;
+  per?: string;
   q?: string;
   category?: string;
   paid?: string;
@@ -44,11 +58,17 @@ type TransactionsParams = {
 };
 
 const PAGE_SIZE = 8;
+const PAGE_SIZE_OPTIONS = [8, 15, 25, 50];
 const SORT_KEYS: TransactionSort[] = ["date", "name", "amount", "category"];
 
 function parsePage(value: string | undefined): number {
   const page = Number.parseInt(value ?? "1", 10);
   return Number.isFinite(page) && page > 0 ? page : 1;
+}
+
+function parsePageSize(value: string | undefined): number {
+  const size = Number.parseInt(value ?? "", 10);
+  return PAGE_SIZE_OPTIONS.includes(size) ? size : PAGE_SIZE;
 }
 
 function pageNumberList(current: number, total: number): (number | "gap")[] {
@@ -74,14 +94,18 @@ export default async function TransactionsPage({
 }: {
   searchParams: Promise<TransactionsParams>;
 }) {
-  const [{ locale, m }, user, params] = await Promise.all([
+  const [{ locale, m }, user, params, rememberedMonth] = await Promise.all([
     getI18n(),
     requireUser(),
     searchParams,
+    getRememberedMonth(),
   ]);
   const months = await listMonths(user.id);
-  const selected =
-    months.find((option) => option.month === params.month) ?? months[0] ?? null;
+  const selected = resolveSelectedMonth(
+    months,
+    params.month,
+    rememberedMonth
+  );
   const monthData = selected;
   const ok = okMessage(params.ok, m);
   const error = errorMessage(params.error, m);
@@ -113,7 +137,9 @@ export default async function TransactionsPage({
 
   const search = (params.q ?? "").trim().slice(0, 60);
   const category =
-    params.category && CATEGORY_BY_KEY.has(params.category)
+    params.category &&
+    (CATEGORY_BY_KEY.has(params.category) ||
+      params.category === BORROWED_CATEGORY)
       ? params.category
       : undefined;
   const paidWith = (PAID_WITH_OPTIONS as readonly string[]).includes(
@@ -125,14 +151,15 @@ export default async function TransactionsPage({
     ? (params.sort as TransactionSort)
     : "date";
   const direction: SortDirection = params.dir === "asc" ? "asc" : "desc";
+  const pageSize = parsePageSize(params.per);
   const requestedPage = parsePage(params.page);
 
-  let [table, allMonthTransactions] = await Promise.all([
+  let [table, allMonthTransactions, savingsBorrowings] = await Promise.all([
     queryTransactions({
       userId: user.id,
       monthId: monthData.id,
       page: requestedPage,
-      pageSize: PAGE_SIZE,
+      pageSize,
       search: search || undefined,
       category,
       paidWith,
@@ -140,6 +167,7 @@ export default async function TransactionsPage({
       direction,
     }),
     listMonthSpend(user.id, monthData.id),
+    listSavingsBorrowings(user.id),
   ]);
 
   if (table.total > 0 && table.page > table.pageCount) {
@@ -147,7 +175,7 @@ export default async function TransactionsPage({
       userId: user.id,
       monthId: monthData.id,
       page: table.pageCount,
-      pageSize: PAGE_SIZE,
+      pageSize,
       search: search || undefined,
       category,
       paidWith,
@@ -156,7 +184,12 @@ export default async function TransactionsPage({
     });
   }
 
-  const summary = buildMonthSummary(monthData.salary, allMonthTransactions);
+  const repaidForMonth = savingsBorrowings
+    .filter((borrowing) => borrowing.month_id === monthData.id)
+    .reduce((sum, borrowing) => sum + borrowing.repaid, 0);
+  const summary = buildMonthSummary(monthData.salary, allMonthTransactions, {
+    repaid: repaidForMonth,
+  });
   const hasFilters = Boolean(search || category || paidWith);
 
   const tableHref = (overrides: Record<string, string | undefined> = {}) => {
@@ -166,6 +199,7 @@ export default async function TransactionsPage({
     if (paidWith) query.set("paid", paidWith);
     query.set("sort", sort);
     query.set("dir", direction);
+    query.set("per", String(pageSize));
 
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined) query.delete(key);
@@ -192,11 +226,20 @@ export default async function TransactionsPage({
     return direction === "asc" ? "↑" : "↓";
   };
 
-  const startEntry = table.total === 0 ? 0 : (table.page - 1) * PAGE_SIZE + 1;
-  const endEntry = Math.min(table.page * PAGE_SIZE, table.total);
+  const startEntry = table.total === 0 ? 0 : (table.page - 1) * pageSize + 1;
+  const endEntry = Math.min(table.page * pageSize, table.total);
+  const pageSizeQuery: Record<string, string> = {
+    month: monthData.month,
+    sort,
+    dir: direction,
+    per: String(pageSize),
+  };
+  if (search) pageSizeQuery.q = search;
+  if (category) pageSizeQuery.category = category;
+  if (paidWith) pageSizeQuery.paid = paidWith;
 
   return (
-    <div className="page">
+    <div className="page transactions-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">{m.transactions.eyebrow}</p>
@@ -226,37 +269,62 @@ export default async function TransactionsPage({
       {ok && <Flash>{ok}</Flash>}
       {error && <Flash tone="error">{error}</Flash>}
 
-      <section className="inline-stats">
-        <div>
-          <span>{m.transactions.statSalary}</span>
-          <strong>{formatMoney(summary.salary, user.currency, locale)}</strong>
-        </div>
-        <div>
-          <span>{m.transactions.statSpent}</span>
-          <strong>{formatMoney(summary.totalSpent, user.currency, locale)}</strong>
-        </div>
-        <div>
-          <span>
-            {summary.totalRemaining < 0
-              ? m.transactions.statOver
-              : m.transactions.statLeft}
-          </span>
-          <strong className={summary.totalRemaining < 0 ? "negative" : ""}>
-            {formatMoney(
-              Math.abs(summary.totalRemaining),
-              user.currency,
-              locale
-            )}
-          </strong>
-        </div>
-        <div>
-          <span>{m.transactions.statRecords}</span>
-          <strong>{allMonthTransactions.length}</strong>
-        </div>
-      </section>
+      <div className="tx-content">
+        <section className="tx-stats">
+          <article className="tx-stat tone-green">
+            <span className="tx-stat-icon" aria-hidden="true">
+              <WalletIcon />
+            </span>
+            <div className="tx-stat-body">
+              <span className="tx-stat-label">{m.transactions.statSalary}</span>
+              <strong>{formatMoney(summary.salary, user.currency, locale)}</strong>
+            </div>
+          </article>
+          <article className="tx-stat">
+            <span className="tx-stat-icon" aria-hidden="true">
+              <ReceiptIcon />
+            </span>
+            <div className="tx-stat-body">
+              <span className="tx-stat-label">{m.transactions.statSpent}</span>
+              <strong>
+                {formatMoney(summary.totalSpent, user.currency, locale)}
+              </strong>
+            </div>
+          </article>
+          <article
+            className={`tx-stat ${summary.totalRemaining < 0 ? "tone-danger" : ""}`}
+          >
+            <span className="tx-stat-icon" aria-hidden="true">
+              <CoinsIcon />
+            </span>
+            <div className="tx-stat-body">
+              <span className="tx-stat-label">
+                {summary.totalRemaining < 0
+                  ? m.transactions.statOver
+                  : m.transactions.statLeft}
+              </span>
+              <strong className={summary.totalRemaining < 0 ? "negative" : ""}>
+                {formatMoney(
+                  Math.abs(summary.totalRemaining),
+                  user.currency,
+                  locale
+                )}
+              </strong>
+            </div>
+          </article>
+          <article className="tx-stat">
+            <span className="tx-stat-icon" aria-hidden="true">
+              <ActivityIcon />
+            </span>
+            <div className="tx-stat-body">
+              <span className="tx-stat-label">{m.transactions.statRecords}</span>
+              <strong>{allMonthTransactions.length}</strong>
+            </div>
+          </article>
+        </section>
 
-      <section className="card">
-        <div className="card-head">
+        <section className="card tx-log-card">
+          <div className="card-head">
           <div>
             <h2>{m.transactions.logTitle}</h2>
             <p className="muted small">
@@ -271,10 +339,11 @@ export default async function TransactionsPage({
           </div>
         </div>
 
-        <form action="/transactions" method="get" className="table-filters">
+        <form action="/transactions" method="get" className="table-filters tx-filters">
           <input type="hidden" name="month" value={monthData.month} />
           <input type="hidden" name="sort" value={sort} />
           <input type="hidden" name="dir" value={direction} />
+          <input type="hidden" name="per" value={pageSize} />
 
           <label className="filter-search">
             <SearchIcon className="filter-search-icon" />
@@ -288,35 +357,40 @@ export default async function TransactionsPage({
             />
           </label>
 
-          <select
+          <SelectDropdown
             name="category"
             defaultValue={category ?? ""}
-            aria-label={m.transactions.tableCategory}
-          >
-            <option value="">{m.transactions.allCategories}</option>
-            {BUCKETS.map((bucket) => (
-              <optgroup key={bucket.key} label={m.buckets[bucket.key]}>
-                {categoriesForBucket(bucket.key).map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.emoji} {categoryLabel(m, item.key, item.name)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+            ariaLabel={m.transactions.tableCategory}
+            options={[
+              { value: "", label: m.transactions.allCategories },
+            ]}
+            groups={BUCKETS.map((bucket) => ({
+              label: m.buckets[bucket.key],
+              options: categoriesForBucket(bucket.key).map((item) => ({
+                value: item.key,
+                label: `${item.emoji} ${categoryLabel(m, item.key, item.name)}`,
+              })),
+            }))}
+            endOptions={[
+              {
+                value: BORROWED_CATEGORY,
+                label: `🪙 ${m.categories.borrowed}`,
+              },
+            ]}
+          />
 
-          <select
+          <SelectDropdown
             name="paid"
             defaultValue={paidWith ?? ""}
-            aria-label={m.transactions.tablePaidWith}
-          >
-            <option value="">{m.transactions.allPayments}</option>
-            {PAID_WITH_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {m.paidWith[option]}
-              </option>
-            ))}
-          </select>
+            ariaLabel={m.transactions.tablePaidWith}
+            options={[
+              { value: "", label: m.transactions.allPayments },
+              ...PAID_WITH_OPTIONS.map((option) => ({
+                value: option,
+                label: m.paidWith[option],
+              })),
+            ]}
+          />
 
           <button className="btn primary small" type="submit">
             {m.common.filter}
@@ -327,7 +401,7 @@ export default async function TransactionsPage({
         </form>
 
         {table.rows.length === 0 ? (
-          <div className="empty-state small">
+          <div className="empty-state small tx-empty">
             <span className="empty-emoji" aria-hidden="true">
               {hasFilters ? "🔎" : "🌿"}
             </span>
@@ -349,8 +423,8 @@ export default async function TransactionsPage({
           </div>
         ) : (
           <>
-            <div className="table-wrap">
-              <table className="data-table">
+            <div className="table-wrap tx-table-wrap">
+              <table className="data-table tx-table">
                 <thead>
                   <tr>
                     {(
@@ -403,22 +477,37 @@ export default async function TransactionsPage({
                 </thead>
                 <tbody>
                   {table.rows.map((transaction) => {
-                    const categoryInfo = CATEGORY_BY_KEY.get(
-                      transaction.subcategory
-                    );
+                    const borrowed =
+                      transaction.subcategory === BORROWED_CATEGORY;
+                    const categoryInfo = borrowed
+                      ? null
+                      : CATEGORY_BY_KEY.get(transaction.subcategory);
+                    const categoryText = borrowed
+                      ? categoryLabel(
+                          m,
+                          BORROWED_CATEGORY,
+                          m.categories.borrowed
+                        )
+                      : categoryInfo
+                        ? categoryLabel(m, categoryInfo.key, categoryInfo.name)
+                        : transaction.subcategory;
+                    const displayName = borrowed
+                      ? m.categories.borrowed
+                      : transaction.name;
 
                     return (
-                      <tr key={transaction.id}>
+                      <tr
+                        key={transaction.id}
+                        className={borrowed ? "is-borrowed" : undefined}
+                      >
                         <td className="col-date">
                           {formatShortDate(transaction.date, locale)}
                         </td>
                         <td>
-                          <span className="table-name">{transaction.name}</span>
+                          <span className="table-name">{displayName}</span>
                           <span className="table-mobile-meta">
                             {[
-                              categoryInfo
-                                ? categoryLabel(m, categoryInfo.key, categoryInfo.name)
-                                : transaction.subcategory,
+                              categoryText,
                               transaction.paid_with
                                 ? (m.paidWith as Record<string, string>)[
                                     transaction.paid_with
@@ -435,11 +524,9 @@ export default async function TransactionsPage({
                         <td className="col-category">
                           <span className="table-category">
                             <span className="table-category-icon" aria-hidden="true">
-                              {categoryInfo?.emoji ?? "🧾"}
+                              {borrowed ? "🪙" : categoryInfo?.emoji ?? "🧾"}
                             </span>
-                            {categoryInfo
-                              ? categoryLabel(m, categoryInfo.key, categoryInfo.name)
-                              : transaction.subcategory}
+                            {categoryText}
                           </span>
                         </td>
                         <td className="col-paid">
@@ -453,29 +540,38 @@ export default async function TransactionsPage({
                           -{formatMoney(transaction.amount, user.currency, locale)}
                         </td>
                         <td className="col-actions">
-                          <div className="table-actions">
+                          {borrowed ? (
                             <Link
-                              className="icon-button"
-                              href={`/transactions/${transaction.id}/edit`}
-                              title={m.transactions.editExpense}
-                              aria-label={`${m.transactions.editExpense}: ${transaction.name}`}
+                              className="text-link inline-link"
+                              href={`/savings?month=${monthData.month}`}
                             >
-                              <PencilIcon />
+                              {m.savings.repayLink}
                             </Link>
-                            <form action={deleteTransactionAction}>
-                              <input type="hidden" name="id" value={transaction.id} />
-                              <ConfirmSubmit
-                                message={interpolate(
-                                  m.transactions.deleteConfirm,
-                                  { name: transaction.name }
-                                )}
-                                title={m.transactions.deleteExpense}
-                                className="icon-button danger"
+                          ) : (
+                            <div className="table-actions">
+                              <Link
+                                className="icon-button"
+                                href={`/transactions/${transaction.id}/edit`}
+                                title={m.transactions.editExpense}
+                                aria-label={`${m.transactions.editExpense}: ${transaction.name}`}
                               >
-                                <TrashIcon />
-                              </ConfirmSubmit>
-                            </form>
-                          </div>
+                                <PencilIcon />
+                              </Link>
+                              <form action={deleteTransactionAction}>
+                                <input type="hidden" name="id" value={transaction.id} />
+                                <ConfirmSubmit
+                                  message={interpolate(
+                                    m.transactions.deleteConfirm,
+                                    { name: transaction.name }
+                                  )}
+                                  title={m.transactions.deleteExpense}
+                                  className="icon-button danger"
+                                >
+                                  <TrashIcon />
+                                </ConfirmSubmit>
+                              </form>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -485,15 +581,22 @@ export default async function TransactionsPage({
             </div>
 
             <nav
-              className="pagination"
+              className="pagination tx-pagination"
               aria-label={m.transactions.logTitle}
             >
-              <span className="pagination-note">
-                {interpolate(m.transactions.pageOf, {
-                  page: table.page,
-                  total: table.pageCount,
-                })}
-              </span>
+              <div className="pagination-info">
+                <span className="pagination-note">
+                  {interpolate(m.transactions.pageOf, {
+                    page: table.page,
+                    total: table.pageCount,
+                  })}
+                </span>
+                <PageSizeSelect
+                  value={pageSize}
+                  options={PAGE_SIZE_OPTIONS}
+                  query={pageSizeQuery}
+                />
+              </div>
               <div className="pagination-controls">
                 {table.page > 1 ? (
                   <Link
@@ -544,6 +647,7 @@ export default async function TransactionsPage({
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }
