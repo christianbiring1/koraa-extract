@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { MONTH_COOKIE } from "./format";
 import {
   getMessages,
   LOCALE_COOKIE,
@@ -17,6 +18,11 @@ export const getLocale = cache(async (): Promise<Locale> => {
 export const getTheme = cache(async (): Promise<Theme> => {
   const store = await cookies();
   return normalizeTheme(store.get(THEME_COOKIE)?.value);
+});
+
+export const getRememberedMonth = cache(async (): Promise<string | null> => {
+  const store = await cookies();
+  return store.get(MONTH_COOKIE)?.value ?? null;
 });
 
 export const getI18n = cache(async () => {
