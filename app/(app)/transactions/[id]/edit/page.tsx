@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { TransactionForm } from "@/components/transaction-form";
 import { requireUser } from "@/lib/auth";
+import { BORROWED_CATEGORY } from "@/lib/budget";
 import { getMonthById, getTransaction } from "@/lib/data";
 import { formatMonth } from "@/lib/format";
 import { interpolate } from "@/lib/i18n";
@@ -20,6 +21,8 @@ export default async function EditTransactionPage({
   const transaction = await getTransaction(user.id, id);
 
   if (!transaction) notFound();
+
+  if (transaction.subcategory === BORROWED_CATEGORY) redirect("/savings");
 
   const month = await getMonthById(user.id, transaction.month_id);
   if (!month) notFound();
