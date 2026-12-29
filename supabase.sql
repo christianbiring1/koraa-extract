@@ -68,14 +68,32 @@ create index if not exists transactions_month_idx on public.transactions (month_
 create index if not exists transactions_user_date_idx on public.transactions (user_id, date desc);
 create index if not exists transactions_month_date_idx on public.transactions (month_id, date desc);
 create index if not exists transactions_month_category_idx on public.transactions (month_id, subcategory);
+create index if not exists transactions_user_category_idx on public.transactions (user_id, subcategory);
 create index if not exists transactions_month_paid_idx on public.transactions (month_id, paid_with);
+
+-- Borrowing from savings is stored as a transaction with subcategory 'borrowed'.
+-- Repayments are recorded against that borrowing transaction.
+create table if not exists public.savings_repayments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  borrowing_id uuid not null references public.transactions(id) on delete cascade,
+  month_id uuid references public.months(id) on delete set null,
+  amount numeric(14, 2) not null check (amount > 0),
+  notes text,
+  paid_at timestamptz not null default now()
+);
+
+create index if not exists savings_repayments_user_idx on public.savings_repayments (user_id, paid_at desc);
+create index if not exists savings_repayments_borrowing_idx on public.savings_repayments (borrowing_id);
 
 alter table public.users enable row level security;
 alter table public.sessions enable row level security;
 alter table public.months enable row level security;
 alter table public.transactions enable row level security;
+alter table public.savings_repayments enable row level security;
 
 revoke all on public.users from anon, authenticated;
 revoke all on public.sessions from anon, authenticated;
 revoke all on public.months from anon, authenticated;
 revoke all on public.transactions from anon, authenticated;
+revoke all on public.savings_repayments from anon, authenticated;
