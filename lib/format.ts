@@ -62,6 +62,20 @@ export function formatJoinDate(value: string, locale: Locale = "en"): string {
   }).format(date);
 }
 
+export const MONTH_COOKIE = "budget_month";
+
+export function resolveSelectedMonth<T extends { month: string }>(
+  months: T[],
+  ...candidates: (string | null | undefined)[]
+): T | null {
+  for (const candidate of [...candidates, currentMonthKey()]) {
+    if (!candidate) continue;
+    const match = months.find((option) => option.month === candidate);
+    if (match) return match;
+  }
+  return months[0] ?? null;
+}
+
 export function currentMonthKey(): string {
   const now = new Date();
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
